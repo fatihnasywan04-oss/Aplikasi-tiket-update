@@ -5,6 +5,8 @@ import '../../core/app_colors.dart';
 import '../../core/currency_formatter.dart';
 import 'admin_events_form_page.dart';
 import 'admin_events_ticket_classes_page.dart';
+import '../admin/admin_orders_page.dart';
+import '../admin/admin_payments_page.dart';
 
 class AdminEventsDetailPage extends StatelessWidget {
   final Map<String, dynamic> event;
@@ -368,18 +370,10 @@ class AdminEventsDetailPage extends StatelessWidget {
           _infoCard('Harga', price),
           _infoCard('Tiket Tersedia', availableTickets),
 
-          const SizedBox(height: 20),
+const SizedBox(height: 16),
 
           if (!isUnavailable) ...[
             ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(44),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
               onPressed: () async {
                 final result = await Navigator.push<bool>(
                   context,
@@ -394,23 +388,13 @@ class AdminEventsDetailPage extends StatelessWidget {
                   Navigator.pop(context, true);
                 }
               },
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(Icons.edit),
               label: const Text('Edit Event'),
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
 
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.text,
-                side: BorderSide(
-                  color: AppColors.border.withValues(alpha: 0.6),
-                ),
-                minimumSize: const Size.fromHeight(44),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
               onPressed: () {
                 Navigator.push(
                   context,
@@ -421,26 +405,60 @@ class AdminEventsDetailPage extends StatelessWidget {
                   ),
                 );
               },
-              icon: const Icon(Icons.confirmation_number_outlined),
+              icon: const Icon(Icons.confirmation_number),
               label: const Text('Kelola Kelas Tiket'),
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
+          ],
 
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.error,
-                side: BorderSide(
-                  color: AppColors.error.withValues(alpha: 0.6),
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AdminOrdersPage(
+                    eventId: eventId,
+                    eventTitle: eventName,
+                  ),
                 ),
-                minimumSize: const Size.fromHeight(44),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+              );
+            },
+            icon: const Icon(Icons.receipt_long),
+            label: const Text('Lihat Pesanan'),
+          ),
+
+          const SizedBox(height: 8),
+
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AdminPaymentsPage(
+                    eventId: eventId,
+                    eventTitle: eventName,
+                  ),
                 ),
-              ),
+              );
+            },
+            icon: const Icon(Icons.payments),
+            label: const Text('Lihat Pembayaran'),
+          ),
+
+          if (!isUnavailable) ...[
+            const SizedBox(height: 16),
+
+            TextButton.icon(
               onPressed: () => _confirmDelete(context, eventId),
-              icon: const Icon(Icons.delete_outline_rounded),
-              label: const Text('Hapus Event'),
+              icon: const Icon(
+                Icons.delete_outline,
+                color: Colors.red,
+              ),
+              label: const Text(
+                'Hapus Event',
+                style: TextStyle(color: Colors.red),
+              ),
             ),
           ],
         ],
