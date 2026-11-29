@@ -155,18 +155,9 @@ class EventTicketersApp extends StatelessWidget {
       // Video pembuka tetap menjadi halaman pertama.
       home: const VideoIntroPage(),
 
-      // Route yang membutuhkan eventId.
       onGenerateRoute: (settings) {
         if (settings.name == '/admin-event/orders') {
           final eventId = _readEventId(settings);
-
-          if (eventId == null) {
-            return MaterialPageRoute<void>(
-              builder: (_) =>
-                  _eventArgumentError('Pesanan Event'),
-              settings: settings,
-            );
-          }
 
           return MaterialPageRoute<void>(
             builder: (_) => AdminEventOrdersPage(
@@ -178,14 +169,6 @@ class EventTicketersApp extends StatelessWidget {
 
         if (settings.name == '/admin-event/payments') {
           final eventId = _readEventId(settings);
-
-          if (eventId == null) {
-            return MaterialPageRoute<void>(
-              builder: (_) =>
-                  _eventArgumentError('Pembayaran Event'),
-              settings: settings,
-            );
-          }
 
           return MaterialPageRoute<void>(
             builder: (_) => AdminEventPaymentsPage(
