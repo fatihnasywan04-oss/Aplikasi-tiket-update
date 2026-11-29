@@ -360,6 +360,7 @@ class AdminEventDetailPage extends StatelessWidget {
                 MaterialPageRoute(
                   builder: (_) => AdminEventOrdersPage(
                     eventId: eventId,
+                    eventTitle: eventName,
                   ),
                 ),
               );
@@ -377,6 +378,7 @@ class AdminEventDetailPage extends StatelessWidget {
                 MaterialPageRoute(
                   builder: (_) => AdminEventPaymentsPage(
                     eventId: eventId,
+                    eventTitle: eventName,
                   ),
                 ),
               );
