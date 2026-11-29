@@ -12,38 +12,61 @@ class AdminEventDrawerPage extends StatelessWidget {
   // NAVIGASI
   // ============================================================
 
+  // void _navigate(
+  //   BuildContext context,
+  //   String route,
+  // ) {
+  //   // Pesanan dan pembayaran membutuhkan eventId.
+  //   // Jika dibuka dari drawer, arahkan ke daftar event dahulu.
+  //   // Pengguna dapat memilih event, kemudian membuka halaman
+  //   // pesanan atau pembayaran dari detail event.
+  //   String destination = route;
+
+  //   if (route == '/admin-event/orders' ||
+  //       route == '/admin-event/payments') {
+  //     destination = '/admin-event/events';
+  //   }
+
+  //   final currentRoute = ModalRoute.of(context)?.settings.name;
+
+  //   // Jika halaman tujuan sedang aktif, cukup tutup drawer.
+  //   if (currentRoute == destination) {
+  //     Navigator.of(context).pop();
+  //     return;
+  //   }
+
+  //   // Tutup drawer terlebih dahulu.
+  //   Navigator.of(context).pop();
+
+  //   // Jalankan navigasi setelah drawer ditutup.
+  //   WidgetsBinding.instance.addPostFrameCallback((_) {
+  //     if (!context.mounted) return;
+
+  //     Navigator.of(context).pushNamedAndRemoveUntil(
+  //       destination,
+  //       (route) => false,
+  //     );
+  //   });
+  // }
+
   void _navigate(
     BuildContext context,
     String route,
   ) {
-    // Pesanan dan pembayaran membutuhkan eventId.
-    // Jika dibuka dari drawer, arahkan ke daftar event dahulu.
-    // Pengguna dapat memilih event, kemudian membuka halaman
-    // pesanan atau pembayaran dari detail event.
-    String destination = route;
-
-    if (route == '/admin-event/orders' ||
-        route == '/admin-event/payments') {
-      destination = '/admin-event/events';
-    }
-
     final currentRoute = ModalRoute.of(context)?.settings.name;
 
-    // Jika halaman tujuan sedang aktif, cukup tutup drawer.
-    if (currentRoute == destination) {
+    if (currentRoute == route) {
       Navigator.of(context).pop();
       return;
     }
 
-    // Tutup drawer terlebih dahulu.
     Navigator.of(context).pop();
 
-    // Jalankan navigasi setelah drawer ditutup.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
 
       Navigator.of(context).pushNamedAndRemoveUntil(
-        destination,
+        route,
         (route) => false,
       );
     });
@@ -132,10 +155,12 @@ class AdminEventDrawerPage extends StatelessWidget {
     // Pesanan dan Pembayaran merupakan halaman turunan event.
     // Tandai menu tersebut aktif ketika pengguna berada di detail
     // event atau halaman terkait.
-    final isSelected = currentRoute == route ||
-        ((route == '/admin-event/orders' ||
-                route == '/admin-event/payments') &&
-            (currentRoute == '/admin-event/events'));
+    // final isSelected = currentRoute == route ||
+    //     ((route == '/admin-event/orders' ||
+    //             route == '/admin-event/payments') &&
+    //         (currentRoute == '/admin-event/events'));
+
+    final isSelected = currentRoute == route;
 
     return Padding(
       padding: const EdgeInsets.symmetric(
