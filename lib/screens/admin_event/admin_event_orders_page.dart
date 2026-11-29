@@ -6,11 +6,13 @@ import '../../core/app_theme.dart';
 import 'admin_event_drawer_page.dart';
 
 class AdminEventOrdersPage extends StatefulWidget {
-  final int eventId;
+  final int? eventId;
+  final String? eventTitle;
 
   const AdminEventOrdersPage({
     super.key,
-    required this.eventId,
+    this.eventId,
+    this.eventTitle,
   });
 
   @override
@@ -68,6 +70,10 @@ class _AdminEventOrdersPageState
 
   Future<List<Map<String, dynamic>>> _loadOrders() async {
     final orders = await ApiService.getOrganizerOrders();
+
+    if (widget.eventId == null) {
+      return orders;
+    }
 
     return orders.where((order) {
       return _getOrderEventId(order) == widget.eventId;
@@ -313,7 +319,7 @@ class _AdminEventOrdersPageState
   Widget _buildEmpty() {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      children: const [
+      children: [
         SizedBox(height: 130),
         Icon(
           Icons.receipt_long_outlined,
@@ -323,7 +329,7 @@ class _AdminEventOrdersPageState
         SizedBox(height: 16),
         Center(
           child: Text(
-            'Belum ada pesanan untuk event ini.',
+            widget.eventId != null ? 'Belum ada pesanan untuk event ini.' : 'Belum ada pesanan masuk.',
             style: TextStyle(
               color: Colors.white70,
             ),
@@ -335,32 +341,36 @@ class _AdminEventOrdersPageState
 
   @override
   Widget build(BuildContext context) {
+    final isFilteredByEvent = widget.eventId != null;
+
     return Scaffold(
       backgroundColor: AppTheme.background,
-      drawer: const AdminEventDrawerPage(),
+      drawer: isFilteredByEvent ? null : const AdminEventDrawerPage(),      
       appBar: AppBar(
         backgroundColor: AppTheme.background,
-        title: const Text(
-          'Pesanan Event',
-          style: TextStyle(
+        title: Text(
+              isFilteredByEvent ? 'Pesanan${widget.eventTitle != null ? ' • ${widget.eventTitle}' : ' Event'}'
+              : 'Data Pesanan',      
+        style: TextStyle(
             fontWeight: FontWeight.bold,
           ),
         ),
-        leading: Builder(
-          builder: (context) => IconButton(
-            tooltip: 'Buka menu',
-            icon: const Icon(Icons.menu_rounded),
-            onPressed: () {
-              Scaffold.of(context).openDrawer();
-            },
-          ),
-        ),
+        leading: isFilteredByEvent
+            ? IconButton(
+                tooltip: 'Kembali',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: _goBack,
+              )
+            : Builder(
+                builder: (context) => IconButton(
+                  tooltip: 'Buka menu',
+                  icon: const Icon(Icons.menu_rounded),
+                  onPressed: () {
+                    Scaffold.of(context).openDrawer();
+                  },
+                ),
+              ),
         actions: [
-          IconButton(
-            tooltip: 'Kembali',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: _goBack,
-          ),
           IconButton(
             tooltip: 'Muat ulang',
             icon: const Icon(Icons.refresh),

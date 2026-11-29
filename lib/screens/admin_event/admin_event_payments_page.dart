@@ -5,11 +5,13 @@ import '../../core/app_theme.dart';
 import 'admin_event_drawer_page.dart';
 
 class AdminEventPaymentsPage extends StatefulWidget {
-  final int eventId;
+  final int? eventId;
+    final String? eventTitle;
 
   const AdminEventPaymentsPage({
     super.key,
     required this.eventId,
+    this.eventTitle,
   });
 
   @override
@@ -79,6 +81,10 @@ class _AdminEventPaymentsPageState
 
   Future<List<Map<String, dynamic>>> _loadPayments() async {
     final payments = await ApiService.getOrganizerPayments();
+
+    if (widget.eventId == null) {
+      return payments;
+    }
 
     return payments.where((payment) {
       return _getEventId(payment) == widget.eventId;
@@ -355,42 +361,46 @@ class _AdminEventPaymentsPageState
 
   @override
   Widget build(BuildContext context) {
+    final isFilteredByEvent = widget.eventId != null;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      drawer: const AdminEventDrawerPage(),
+      drawer: isFilteredByEvent ? null : const AdminEventDrawerPage(),      
       appBar: AppBar(
         backgroundColor: AppTheme.background,
-        title: const Text(
-          'Pembayaran Event',
+        title: Text(
+          isFilteredByEvent ? 'Pembayaran${widget.eventTitle != null ? ' • ${widget.eventTitle}' : ' Event'}'
+              : 'Data Pembayaran',
           style: TextStyle(
             fontWeight: FontWeight.bold,
           ),
         ),
-        leading: Builder(
-          builder: (context) {
-            return IconButton(
-              icon: const Icon(Icons.menu),
-              onPressed: () {
-                Scaffold.of(context).openDrawer();
-              },
-            );
-          },
-        ),
+        leading: isFilteredByEvent
+            ? IconButton(
+                tooltip: 'Kembali',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  } else {
+                    Navigator.pushReplacementNamed(
+                      context,
+                      '/admin-event',
+                    );
+                  }
+                },
+              )
+            : Builder(
+                builder: (context) {
+                  return IconButton(
+                    tooltip: 'Buka menu',
+                    icon: const Icon(Icons.menu_rounded),
+                    onPressed: () {
+                      Scaffold.of(context).openDrawer();
+                    },
+                  );
+                },
+              ),
         actions: [
-          IconButton(
-            tooltip: 'Kembali',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () {
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              } else {
-                Navigator.pushReplacementNamed(
-                  context,
-                  '/admin-event',
-                );
-              }
-            },
-          ),
           IconButton(
             tooltip: 'Muat ulang',
             icon: const Icon(Icons.refresh),
