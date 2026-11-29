@@ -5,7 +5,14 @@ import '../../core/app_colors.dart';
 import 'admin_drawer_page.dart';
 
 class AdminPaymentsPage extends StatefulWidget {
-  const AdminPaymentsPage({super.key});
+  final int? eventId;
+  final String? eventTitle;
+
+  const AdminPaymentsPage({
+    super.key,
+    this.eventId,
+    this.eventTitle,
+  });
 
   @override
   State<AdminPaymentsPage> createState() =>
@@ -28,6 +35,28 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
   // LOAD PAYMENTS
   // ============================================================
 
+  int _toInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  int _getPaymentEventId(Map<String, dynamic> payment) {
+    final directId = payment['event_id'];
+    if (directId != null) return _toInt(directId);
+
+    final event = _asMap(payment['event']);
+    if (event['id'] != null) return _toInt(event['id']);
+
+    final order = _asMap(payment['order']);
+    if (order['event_id'] != null) return _toInt(order['event_id']);
+
+    final nestedEvent = _asMap(order['event']);
+    if (nestedEvent['id'] != null) return _toInt(nestedEvent['id']);
+
+    return 0;
+  }
+
   Future<void> _load() async {
     if (!mounted) return;
 
@@ -41,8 +70,14 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
 
       if (!mounted) return;
 
+      final filtered = widget.eventId != null
+          ? result
+              .where((p) => _getPaymentEventId(_asMap(p)) == widget.eventId)
+              .toList()
+          : result;
+
       setState(() {
-        _payments = result;
+        _payments = filtered;
       });
     } catch (e) {
       if (!mounted) return;
@@ -670,35 +705,26 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
   Widget _buildEmptyState() {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      children: const [
-        SizedBox(height: 110),
-        Icon(
+      children: [
+        const SizedBox(height: 110),
+        const Icon(
           Icons.payments_outlined,
           size: 65,
           color: AppColors.textMuted,
         ),
-        SizedBox(height: 16),
+        const SizedBox(height: 16),
         Center(
           child: Text(
-            'Belum ada pembayaran',
-            style: TextStyle(
+            widget.eventId != null
+                ? 'Belum ada pembayaran untuk event ini.'
+                : 'Belum ada pembayaran',
+            style: const TextStyle(
               color: AppColors.text,
               fontWeight: FontWeight.bold,
               fontSize: 17,
             ),
           ),
-        ),
-        SizedBox(height: 8),
-        Center(
-          child: Text(
-            'Data pembayaran akan ditampilkan di sini.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 13,
-            ),
-          ),
-        ),
+        )
       ],
     );
   }
@@ -709,13 +735,17 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isFiltered = widget.eventId != null;
+
     return Scaffold(
       backgroundColor: AppColors.background,
 
       appBar: AppBar(
-        title: const Text(
-          'Data Pembayaran',
-          style: TextStyle(
+        title: Text(
+          isFiltered
+              ? 'Pembayaran${widget.eventTitle != null ? ' • ${widget.eventTitle}' : ' Event'}'
+              : 'Data Pembayaran',
+          style: const TextStyle(
             fontWeight: FontWeight.bold,
             color: AppColors.text,
           ),
@@ -735,9 +765,11 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
         ],
       ),
 
-      drawer: const AdminDrawerPage(
-        currentRoute: '/admin/payments',
-      ),
+      drawer: isFiltered
+          ? null
+          : const AdminDrawerPage(
+              currentRoute: '/admin/payments',
+            ),
 
       body: _loading
           ? const Center(

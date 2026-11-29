@@ -5,7 +5,14 @@ import '../../core/app_colors.dart';
 import 'admin_drawer_page.dart';
 
 class AdminOrdersPage extends StatefulWidget {
-  const AdminOrdersPage({super.key});
+  final int? eventId;
+  final String? eventTitle;
+
+  const AdminOrdersPage({
+    super.key,
+    this.eventId,
+    this.eventTitle,
+  });
 
   @override
   State<AdminOrdersPage> createState() => _AdminOrdersPageState();
@@ -27,6 +34,25 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
   // LOAD ORDERS
   // ============================================================
 
+  int _toInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  int _getOrderEventId(Map<String, dynamic> order) {
+    final directId = order['event_id'];
+    if (directId != null) return _toInt(directId);
+
+    final event = _asMap(order['event']);
+    if (event['id'] != null) return _toInt(event['id']);
+
+    final ticketClass = _asMap(order['ticket_class']);
+    if (ticketClass['event_id'] != null) return _toInt(ticketClass['event_id']);
+
+    return 0;
+  }
+
   Future<void> _load() async {
     if (!mounted) return;
 
@@ -40,8 +66,14 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
 
       if (!mounted) return;
 
+      final filtered = widget.eventId != null
+          ? result
+              .where((o) => _getOrderEventId(_asMap(o)) == widget.eventId)
+              .toList()
+          : result;
+
       setState(() {
-        _orders = result;
+        _orders = filtered;
       });
     } catch (e) {
       if (!mounted) return;
@@ -625,32 +657,23 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
   Widget _buildEmptyState() {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      children: const [
-        SizedBox(height: 110),
-        Icon(
+      children: [
+        const SizedBox(height: 110),
+        const Icon(
           Icons.receipt_long_outlined,
           size: 65,
           color: AppColors.textMuted,
         ),
-        SizedBox(height: 16),
+        const SizedBox(height: 16),
         Center(
           child: Text(
-            'Belum ada pesanan',
-            style: TextStyle(
+            widget.eventId != null
+                ? 'Belum ada pesanan untuk event ini.'
+                : 'Belum ada pesanan',
+            style: const TextStyle(
               color: AppColors.text,
               fontWeight: FontWeight.bold,
               fontSize: 17,
-            ),
-          ),
-        ),
-        SizedBox(height: 8),
-        Center(
-          child: Text(
-            'Pesanan yang masuk akan ditampilkan di sini.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 13,
             ),
           ),
         ),
@@ -664,13 +687,17 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isFiltered = widget.eventId != null;
+
     return Scaffold(
       backgroundColor: AppColors.background,
 
       appBar: AppBar(
-        title: const Text(
-          'Data Pesanan',
-          style: TextStyle(
+        title: Text(
+          isFiltered
+              ? 'Pesanan${widget.eventTitle != null ? ' • ${widget.eventTitle}' : ' Event'}'
+              : 'Data Pesanan',
+          style: const TextStyle(
             fontWeight: FontWeight.bold,
             color: AppColors.text,
           ),
@@ -690,9 +717,11 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
         ],
       ),
 
-      drawer: const AdminDrawerPage(
-        currentRoute: '/admin/orders',
-      ),
+      drawer: isFiltered
+          ? null
+          : const AdminDrawerPage(
+              currentRoute: '/admin/orders',
+            ),
 
       body: _loading
           ? const Center(
