@@ -7,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'api_service.dart';
 import 'core/app_theme.dart';
 
+
 import 'screens/auth/login_page.dart';
 
 // Super Admin
@@ -34,6 +35,7 @@ import 'video_intro_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  initializeDateFormatting('id_ID');
 
   await SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.immersiveSticky,
