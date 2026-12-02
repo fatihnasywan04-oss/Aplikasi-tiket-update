@@ -1,5 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import '../../api_service.dart';
 import '../../core/app_theme.dart';
@@ -16,12 +22,17 @@ class AdminEventReportsPage extends StatefulWidget {
 class _AdminEventReportsPageState
     extends State<AdminEventReportsPage> {
   bool _loading = true;
+  bool _exporting = false;
   String? _error;
 
-  List<Map<String, dynamic>> _events = [];
-  List<Map<String, dynamic>> _orders = [];
+  List<Map<String, dynamic>> _reports = [];
 
-  static const double _platformFeeRate = 0.05;
+  int _totalEvents = 0;
+  int _totalOrders = 0;
+  int _totalTickets = 0;
+  double _totalRevenue = 0;
+  double _totalFee = 0;
+  double _totalNet = 0;
 
   @override
   void initState() {
@@ -29,18 +40,15 @@ class _AdminEventReportsPageState
     _loadReports();
   }
 
-  int? _toInt(dynamic value) {
-    if (value == null) return null;
+  int _toInt(dynamic value) {
     if (value is int) return value;
     if (value is num) return value.toInt();
-    return int.tryParse(value.toString());
+    return int.tryParse(value?.toString() ?? '') ?? 0;
   }
 
   double _toDouble(dynamic value) {
     if (value == null) return 0;
-
     if (value is num) return value.toDouble();
-
     return double.tryParse(
           value.toString().replaceAll(',', ''),
         ) ??
@@ -54,70 +62,30 @@ class _AdminEventReportsPageState
   }) {
     for (final key in keys) {
       final value = data[key];
-
       if (value != null && value.toString().trim().isNotEmpty) {
         return value.toString();
       }
     }
-
     return fallback;
   }
 
-  int? _getEventId(Map<String, dynamic> order) {
-    final directId = _toInt(
-      order['event_id'] ?? order['eventId'],
-    );
+  String _formatDate(dynamic raw) {
+    if (raw == null) return '-';
 
-    if (directId != null) return directId;
+    final parsed = DateTime.tryParse(raw.toString().trim());
+    if (parsed == null) return raw.toString();
 
-    final event = order['event'];
-
-    if (event is Map) {
-      return _toInt(event['id'] ?? event['event_id']);
-    }
-
-    final ticketClass = order['ticket_class'];
-
-    if (ticketClass is Map) {
-      return _toInt(ticketClass['event_id']);
-    }
-
-    return null;
+    final wib = parsed.toUtc().add(const Duration(hours: 7));
+    return '${DateFormat('dd MMMM yyyy, HH:mm', 'id_ID').format(wib)} WIB';
   }
 
-  bool _isPaid(Map<String, dynamic> order) {
-    final orderStatus = _readValue(
-      order,
-      ['status', 'order_status'],
-      fallback: '',
-    ).toLowerCase();
-
-    if (orderStatus == 'paid') return true;
-
-    final paymentStatus = _readValue(
-      order,
-      ['payment_status'],
-      fallback: '',
-    ).toLowerCase();
-
-    if (paymentStatus == 'success' || paymentStatus == 'paid') {
-      return true;
-    }
-
-    final payment = order['payment'] ?? order['latest_payment'];
-
-    if (payment is Map) {
-      final status = payment['status'] ??
-          payment['payment_status'] ??
-          '';
-
-      final normalizedStatus = status.toString().toLowerCase();
-
-      return normalizedStatus == 'success' ||
-          normalizedStatus == 'paid';
-    }
-
-    return false;
+  String _timestampSuffix() {
+    final now = DateTime.now().toUtc().add(const Duration(hours: 7));
+    return '${now.year}'
+        '${now.month.toString().padLeft(2, '0')}'
+        '${now.day.toString().padLeft(2, '0')}_'
+        '${now.hour.toString().padLeft(2, '0')}'
+        '${now.minute.toString().padLeft(2, '0')}';
   }
 
   Future<void> _loadReports() async {
@@ -129,88 +97,38 @@ class _AdminEventReportsPageState
     });
 
     try {
-      // Mengambil event milik Admin Event yang sedang login.
-      final myEvents = await ApiService.getMyEvents();
+      final response = await ApiService.getOrganizerEventReports();
+      final rawReports = response['reports'];
+      final reports = <Map<String, dynamic>>[];
 
-      // Mengambil data pesanan dari API.
-      final allOrders = await ApiService.getAdminOrders();
-
-      // Mengumpulkan ID event milik admin yang sedang login.
-      final myEventIds = myEvents
-          .map((event) => _toInt(event['id'] ?? event['event_id']))
-          .whereType<int>()
-          .toSet();
-
-      // Memfilter pesanan berdasarkan kepemilikan event.
-      final myOrders = allOrders.where((order) {
-        final eventId = _getEventId(order);
-
-        return eventId != null && myEventIds.contains(eventId);
-      }).toList();
+      if (rawReports is List) {
+        for (final item in rawReports) {
+          if (item is Map) {
+            reports.add(Map<String, dynamic>.from(item));
+          }
+        }
+      }
 
       if (!mounted) return;
 
       setState(() {
-        _events = myEvents;
-        _orders = myOrders;
+        _reports = reports;
+        _totalEvents = _toInt(response['total_events']);
+        _totalOrders = _toInt(response['total_paid_orders']);
+        _totalTickets = _toInt(response['total_tickets_sold']);
+        _totalRevenue = _toDouble(response['total_sales']);
+        _totalFee = _toDouble(response['total_platform_fee']);
+        _totalNet = _toDouble(response['total_net_income']);
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        _error = e.toString();
+        _error = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
     }
-  }
-
-  void _goBack() {
-    if (Navigator.canPop(context)) {
-      Navigator.pop(context);
-    } else {
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/admin-event',
-        (route) => false,
-      );
-    }
-  }
-
-  List<Map<String, dynamic>> _getPaidOrders(int eventId) {
-    return _orders.where((order) {
-      return _getEventId(order) == eventId && _isPaid(order);
-    }).toList();
-  }
-
-  int _getTicketsSold(int eventId) {
-    return _getPaidOrders(eventId).fold<int>(
-      0,
-      (total, order) {
-        final quantity = _toInt(
-              order['quantity'] ?? order['ticket_quantity'],
-            ) ??
-            0;
-
-        return total + quantity;
-      },
-    );
-  }
-
-  double _getRevenue(int eventId) {
-    return _getPaidOrders(eventId).fold<double>(
-      0,
-      (total, order) {
-        final amount = _toDouble(
-          order['total_price'] ??
-              order['total_amount'] ??
-              order['total'] ??
-              order['amount'],
-        );
-
-        return total + amount;
-      },
-    );
   }
 
   String _formatRupiah(num value) {
@@ -220,9 +138,7 @@ class _AdminEventReportsPageState
 
     for (int i = 0; i < text.length; i++) {
       buffer.write(text[i]);
-
       final remaining = text.length - i - 1;
-
       if (remaining > 0 && remaining % 3 == 0) {
         buffer.write('.');
       }
@@ -231,66 +147,430 @@ class _AdminEventReportsPageState
     return 'Rp ${buffer.toString()}';
   }
 
-  String _eventStatus(String status) {
-    switch (status.toLowerCase()) {
-      case 'approved':
-        return 'Disetujui';
-      case 'pending':
-        return 'Menunggu Persetujuan';
-      case 'rejected':
-        return 'Ditolak';
-      default:
-        return status;
+  // ============================================================
+  // EKSPOR EXCEL (.XLS SPREADSHEETML)
+  // ============================================================
+
+  String _escapeXml(String input) {
+    return input
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+  }
+
+  Future<void> _exportToExcel() async {
+    if (_exporting) return;
+
+    setState(() => _exporting = true);
+
+    try {
+      final printedAt = _formatDate(DateTime.now().toUtc().toIso8601String());
+      final buffer = StringBuffer();
+
+      buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
+      buffer.writeln('<?mso-application progid="Excel.Sheet"?>');
+      buffer.writeln(
+        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" '
+        'xmlns:o="urn:schemas-microsoft-com:office:office" '
+        'xmlns:x="urn:schemas-microsoft-com:office:excel" '
+        'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">',
+      );
+      buffer.writeln('<Styles>');
+      buffer.writeln(
+        '<Style ss:ID="Title"><Font ss:Bold="1" ss:Size="14"/></Style>',
+      );
+      buffer.writeln(
+        '<Style ss:ID="Header">'
+        '<Font ss:Bold="1" ss:Color="#FFFFFF"/>'
+        '<Interior ss:Color="#1E293B" ss:Pattern="Solid"/>'
+        '</Style>',
+      );
+      buffer.writeln(
+        '<Style ss:ID="Bold"><Font ss:Bold="1"/></Style>',
+      );
+      buffer.writeln(
+        '<Style ss:ID="Currency"><NumberFormat ss:Format="#,##0"/></Style>',
+      );
+      buffer.writeln('</Styles>');
+      buffer.writeln('<Worksheet ss:Name="Laporan Event Saya">');
+      buffer.writeln('<Table>');
+
+      buffer.writeln(
+        '<Row><Cell ss:StyleID="Title"><Data ss:Type="String">Laporan Penjualan Event Saya</Data></Cell></Row>',
+      );
+      buffer.writeln(
+        '<Row><Cell><Data ss:Type="String">Tanggal Ekspor: ${_escapeXml(printedAt)}</Data></Cell></Row>',
+      );
+      buffer.writeln('<Row></Row>');
+
+      buffer.writeln(
+        '<Row><Cell ss:StyleID="Bold"><Data ss:Type="String">Ringkasan Laporan Saya</Data></Cell></Row>',
+      );
+      buffer.writeln(
+        '<Row><Cell><Data ss:Type="String">Total Event Saya</Data></Cell>'
+        '<Cell><Data ss:Type="Number">$_totalEvents</Data></Cell></Row>',
+      );
+      buffer.writeln(
+        '<Row><Cell><Data ss:Type="String">Pesanan Lunas</Data></Cell>'
+        '<Cell><Data ss:Type="Number">$_totalOrders</Data></Cell></Row>',
+      );
+      buffer.writeln(
+        '<Row><Cell><Data ss:Type="String">Tiket Terjual</Data></Cell>'
+        '<Cell><Data ss:Type="Number">$_totalTickets</Data></Cell></Row>',
+      );
+      buffer.writeln(
+        '<Row><Cell><Data ss:Type="String">Total Omzet (Rp)</Data></Cell>'
+        '<Cell ss:StyleID="Currency"><Data ss:Type="Number">${_totalRevenue.round()}</Data></Cell></Row>',
+      );
+      buffer.writeln(
+        '<Row><Cell><Data ss:Type="String">Biaya Platform 5% (Rp)</Data></Cell>'
+        '<Cell ss:StyleID="Currency"><Data ss:Type="Number">${_totalFee.round()}</Data></Cell></Row>',
+      );
+      buffer.writeln(
+        '<Row><Cell><Data ss:Type="String">Pendapatan Bersih 95% (Rp)</Data></Cell>'
+        '<Cell ss:StyleID="Currency"><Data ss:Type="Number">${_totalNet.round()}</Data></Cell></Row>',
+      );
+      buffer.writeln('<Row></Row>');
+
+      const headers = [
+        'No',
+        'Nama Event',
+        'Jadwal Selesai',
+        'Pesanan Lunas',
+        'Tiket Terjual',
+        'Total Omzet (Rp)',
+        'Biaya Platform 5% (Rp)',
+        'Pendapatan Bersih 95% (Rp)',
+      ];
+
+      buffer.writeln('<Row>');
+      for (final h in headers) {
+        buffer.writeln(
+          '<Cell ss:StyleID="Header"><Data ss:Type="String">${_escapeXml(h)}</Data></Cell>',
+        );
+      }
+      buffer.writeln('</Row>');
+
+      for (int i = 0; i < _reports.length; i++) {
+        final report = _reports[i];
+        final eventName = _readValue(
+          report,
+          ['event_name', 'event_title', 'title', 'name'],
+          fallback: 'Tanpa nama',
+        );
+        final endDate = _formatDate(report['end_date'] ?? report['event_date']);
+        final orders = _toInt(
+          report['paid_order_count'] ?? report['order_count'],
+        );
+        final tickets = _toInt(
+          report['tickets_sold'] ?? report['ticket_count'],
+        );
+        final sales = _toDouble(report['total_sales']).round();
+        final fee = _toDouble(report['platform_fee']).round();
+        final net = _toDouble(report['net_income']).round();
+
+        buffer.writeln('<Row>');
+        buffer.writeln('<Cell><Data ss:Type="Number">${i + 1}</Data></Cell>');
+        buffer.writeln(
+          '<Cell><Data ss:Type="String">${_escapeXml(eventName)}</Data></Cell>',
+        );
+        buffer.writeln(
+          '<Cell><Data ss:Type="String">${_escapeXml(endDate)}</Data></Cell>',
+        );
+        buffer.writeln('<Cell><Data ss:Type="Number">$orders</Data></Cell>');
+        buffer.writeln('<Cell><Data ss:Type="Number">$tickets</Data></Cell>');
+        buffer.writeln(
+          '<Cell ss:StyleID="Currency"><Data ss:Type="Number">$sales</Data></Cell>',
+        );
+        buffer.writeln(
+          '<Cell ss:StyleID="Currency"><Data ss:Type="Number">$fee</Data></Cell>',
+        );
+        buffer.writeln(
+          '<Cell ss:StyleID="Currency"><Data ss:Type="Number">$net</Data></Cell>',
+        );
+        buffer.writeln('</Row>');
+      }
+
+      buffer.writeln('</Table>');
+      buffer.writeln('</Worksheet>');
+      buffer.writeln('</Workbook>');
+
+      final bytes = Uint8List.fromList(utf8.encode(buffer.toString()));
+      final fileName = 'laporan_event_saya_${_timestampSuffix()}';
+
+      await FileSaver.instance.saveFile(
+        name: fileName,
+        bytes: bytes,
+        fileExtension: 'xls',
+        mimeType: MimeType.microsoftExcel,
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('File Excel berhasil disimpan ($fileName.xls).'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengekspor Excel: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _exporting = false);
+      }
     }
   }
 
-  Color _eventStatusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'approved':
-        return Colors.green;
-      case 'pending':
-        return Colors.orange;
-      case 'rejected':
-        return Colors.redAccent;
-      default:
-        return Colors.grey;
+  // ============================================================
+  // EKSPOR PDF
+  // ============================================================
+
+  Future<void> _exportToPdf() async {
+    if (_exporting) return;
+
+    setState(() => _exporting = true);
+
+    try {
+      final doc = pw.Document();
+      final printedAt = _formatDate(DateTime.now().toUtc().toIso8601String());
+
+      final tableHeaders = [
+        'No',
+        'Nama Event',
+        'Jadwal Selesai',
+        'Lunas',
+        'Tiket',
+        'Total Omzet',
+        'Biaya 5%',
+        'Bersih 95%',
+      ];
+
+      final tableData = List<List<String>>.generate(_reports.length, (i) {
+        final report = _reports[i];
+        final eventName = _readValue(
+          report,
+          ['event_name', 'event_title', 'title', 'name'],
+          fallback: 'Tanpa nama',
+        );
+
+        return [
+          '${i + 1}',
+          eventName,
+          _formatDate(report['end_date'] ?? report['event_date']),
+          '${_toInt(report['paid_order_count'] ?? report['order_count'])}',
+          '${_toInt(report['tickets_sold'] ?? report['ticket_count'])}',
+          _formatRupiah(_toDouble(report['total_sales'])),
+          _formatRupiah(_toDouble(report['platform_fee'])),
+          _formatRupiah(_toDouble(report['net_income'])),
+        ];
+      });
+
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4.landscape,
+          margin: const pw.EdgeInsets.all(24),
+          build: (context) => [
+            pw.Text(
+              'Laporan Penjualan Event Saya',
+              style: pw.TextStyle(
+                fontSize: 18,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              'Dicetak pada: $printedAt',
+              style: const pw.TextStyle(
+                fontSize: 10,
+                color: PdfColors.grey700,
+              ),
+            ),
+            pw.SizedBox(height: 16),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                borderRadius: pw.BorderRadius.circular(6),
+                border: pw.Border.all(color: PdfColors.grey300),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  _pdfMetric('Total Event', '$_totalEvents'),
+                  _pdfMetric('Pesanan Lunas', '$_totalOrders'),
+                  _pdfMetric('Tiket Terjual', '$_totalTickets'),
+                  _pdfMetric('Total Omzet', _formatRupiah(_totalRevenue)),
+                  _pdfMetric('Biaya Platform (5%)', _formatRupiah(_totalFee)),
+                  _pdfMetric('Pendapatan Bersih', _formatRupiah(_totalNet)),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 18),
+            pw.Text(
+              'Laporan Per Event Saya',
+              style: pw.TextStyle(
+                fontSize: 13,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+            pw.SizedBox(height: 8),
+            if (tableData.isEmpty)
+              pw.Text(
+                'Belum ada data laporan event.',
+                style: const pw.TextStyle(fontSize: 11),
+              )
+            else
+              pw.TableHelper.fromTextArray(
+                headers: tableHeaders,
+                data: tableData,
+                headerStyle: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.white,
+                ),
+                headerDecoration: const pw.BoxDecoration(
+                  color: PdfColors.blueGrey900,
+                ),
+                cellStyle: const pw.TextStyle(fontSize: 8.5),
+                cellPadding: const pw.EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 5,
+                ),
+                oddRowDecoration: const pw.BoxDecoration(
+                  color: PdfColors.grey50,
+                ),
+                border: pw.TableBorder.all(
+                  color: PdfColors.grey300,
+                  width: 0.5,
+                ),
+              ),
+            pw.SizedBox(height: 12),
+            pw.Text(
+              '* Pendapatan dihitung dari pesanan berstatus lunas. '
+              'Biaya platform 5% dipotong dari total omzet masing-masing event.',
+              style: const pw.TextStyle(
+                fontSize: 8.5,
+                color: PdfColors.grey700,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      final bytes = await doc.save();
+      final fileName = 'laporan_event_saya_${_timestampSuffix()}';
+
+      await FileSaver.instance.saveFile(
+        name: fileName,
+        bytes: bytes,
+        fileExtension: 'pdf',
+        mimeType: MimeType.pdf,
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('File PDF berhasil disimpan ($fileName.pdf).'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengekspor PDF: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _exporting = false);
+      }
     }
   }
+
+  pw.Widget _pdfMetric(String label, String value) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          label,
+          style: const pw.TextStyle(
+            fontSize: 8.5,
+            color: PdfColors.grey700,
+          ),
+        ),
+        pw.SizedBox(height: 3),
+        pw.Text(
+          value,
+          style: pw.TextStyle(
+            fontSize: 10,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // SUMMARY CARDS (2 KOLOM & FULL WIDTH)
+  // ============================================================
 
   Widget _summaryCard(
     String title,
     String value,
-    IconData icon,
-  ) {
+    IconData icon, {
+    bool compact = false,
+    Color? valueColor,
+  }) {
     return Card(
       color: AppTheme.surface,
+      margin: EdgeInsets.only(bottom: compact ? 0 : 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 16,
+          vertical: compact ? 14 : 16,
+        ),
         child: Row(
           children: [
             Icon(
               icon,
               color: AppTheme.primary,
-              size: 30,
+              size: compact ? 24 : 30,
             ),
-            const SizedBox(width: 14),
+            SizedBox(width: compact ? 10 : 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white60,
-                      fontSize: 12,
+                      fontSize: 11.5,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 5),
                   Text(
                     value,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: valueColor ?? Colors.white,
+                      fontSize: compact ? 15 : 17,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -303,32 +583,35 @@ class _AdminEventReportsPageState
     );
   }
 
-  Widget _eventCard(Map<String, dynamic> event) {
-    final eventId = _toInt(event['id'] ?? event['event_id']);
+  Widget _summaryPairRow(Widget left, Widget right) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 10),
+          Expanded(child: right),
+        ],
+      ),
+    );
+  }
 
-    if (eventId == null) {
-      return const SizedBox.shrink();
-    }
-
+  Widget _eventCard(Map<String, dynamic> report) {
     final name = _readValue(
-      event,
-      ['name', 'title'],
+      report,
+      ['event_name', 'event_title', 'title', 'name'],
       fallback: 'Tanpa nama',
     );
 
-    final status = _readValue(
-      event,
-      ['approval_status'],
-      fallback: 'pending',
+    final paidOrders = _toInt(
+      report['paid_order_count'] ?? report['order_count'],
     );
-
-    final paidOrders = _getPaidOrders(eventId);
-    final ticketsSold = _getTicketsSold(eventId);
-    final revenue = _getRevenue(eventId);
-    final fee = revenue * _platformFeeRate;
-    final netIncome = revenue - fee;
-
-    final color = _eventStatusColor(status);
+    final ticketsSold = _toInt(
+      report['tickets_sold'] ?? report['ticket_count'],
+    );
+    final revenue = _toDouble(report['total_sales']);
+    final fee = _toDouble(report['platform_fee']);
+    final netIncome = _toDouble(report['net_income']);
 
     return Card(
       color: AppTheme.surface,
@@ -359,13 +642,13 @@ class _AdminEventReportsPageState
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.15),
+                    color: Colors.green.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Text(
-                    _eventStatus(status),
+                  child: const Text(
+                    'Disetujui',
                     style: TextStyle(
-                      color: color,
+                      color: Colors.green,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                     ),
@@ -376,7 +659,7 @@ class _AdminEventReportsPageState
             const SizedBox(height: 14),
             _detailRow(
               'Jumlah Pesanan Lunas',
-              '${paidOrders.length}',
+              '$paidOrders',
             ),
             _detailRow(
               'Tiket Terjual',
@@ -440,47 +723,6 @@ class _AdminEventReportsPageState
   }
 
   Widget _buildReportContent() {
-    final approvedEvents = _events.where((event) {
-      return event['approval_status']?.toString().toLowerCase() ==
-          'approved';
-    }).toList();
-
-    final totalPaidOrders = approvedEvents.fold<int>(
-      0,
-      (total, event) {
-        final id = _toInt(event['id'] ?? event['event_id']);
-
-        if (id == null) return total;
-
-        return total + _getPaidOrders(id).length;
-      },
-    );
-
-    final totalTickets = approvedEvents.fold<int>(
-      0,
-      (total, event) {
-        final id = _toInt(event['id'] ?? event['event_id']);
-
-        if (id == null) return total;
-
-        return total + _getTicketsSold(id);
-      },
-    );
-
-    final totalRevenue = approvedEvents.fold<double>(
-      0,
-      (total, event) {
-        final id = _toInt(event['id'] ?? event['event_id']);
-
-        if (id == null) return total;
-
-        return total + _getRevenue(id);
-      },
-    );
-
-    final totalFee = totalRevenue * _platformFeeRate;
-    final totalNet = totalRevenue - totalFee;
-
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
@@ -494,37 +736,50 @@ class _AdminEventReportsPageState
           ),
         ),
         const SizedBox(height: 12),
-        _summaryCard(
-          'Total Event Saya',
-          '${_events.length}',
-          Icons.event,
+        _summaryPairRow(
+          _summaryCard(
+            'Total Event Saya',
+            '$_totalEvents',
+            Icons.event,
+            compact: true,
+          ),
+          _summaryCard(
+            'Pesanan Lunas',
+            '$_totalOrders',
+            Icons.receipt_long,
+            compact: true,
+          ),
         ),
-        _summaryCard(
-          'Pesanan Lunas',
-          '$totalPaidOrders',
-          Icons.receipt_long,
+        _summaryPairRow(
+          _summaryCard(
+            'Tiket Terjual',
+            '$_totalTickets',
+            Icons.confirmation_number,
+            compact: true,
+          ),
+          _summaryCard(
+            'Total Omzet',
+            _formatRupiah(_totalRevenue),
+            Icons.account_balance_wallet,
+            compact: true,
+          ),
         ),
-        _summaryCard(
-          'Tiket Terjual',
-          '$totalTickets',
-          Icons.confirmation_number,
+        _summaryPairRow(
+          _summaryCard(
+            'Biaya Platform (5%)',
+            _formatRupiah(_totalFee),
+            Icons.percent,
+            compact: true,
+          ),
+          _summaryCard(
+            'Pendapatan Bersih',
+            _formatRupiah(_totalNet),
+            Icons.payments,
+            compact: true,
+            valueColor: Colors.greenAccent,
+          ),
         ),
-        _summaryCard(
-          'Total Omzet',
-          _formatRupiah(totalRevenue),
-          Icons.account_balance_wallet,
-        ),
-        _summaryCard(
-          'Biaya Platform (5%)',
-          _formatRupiah(totalFee),
-          Icons.percent,
-        ),
-        _summaryCard(
-          'Pendapatan Bersih',
-          _formatRupiah(totalNet),
-          Icons.payments,
-        ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         const Text(
           'Laporan Per Event Saya',
           style: TextStyle(
@@ -534,27 +789,18 @@ class _AdminEventReportsPageState
           ),
         ),
         const SizedBox(height: 12),
-        if (_events.isEmpty)
+        if (_reports.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 40),
             child: Center(
               child: Text(
-                'Anda belum memiliki event.',
+                'Anda belum memiliki laporan event.',
                 style: TextStyle(color: Colors.white70),
               ),
             ),
           )
         else
-          ..._events.map(_eventCard),
-        const SizedBox(height: 20),
-        const Text(
-          '* Pendapatan dihitung dari pesanan berstatus lunas. '
-          'Biaya platform 5% merupakan perhitungan laporan.',
-          style: TextStyle(
-            color: Colors.white54,
-            fontSize: 11,
-          ),
-        ),
+          ..._reports.map(_eventCard),
       ],
     );
   }
@@ -578,11 +824,64 @@ class _AdminEventReportsPageState
           ),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Kembali',
-            onPressed: _goBack,
-            icon: const Icon(Icons.arrow_back),
-          ),
+          if (!_loading && _error == null)
+            PopupMenuButton<String>(
+              tooltip: 'Ekspor laporan',
+              enabled: !_exporting,
+              color: AppTheme.surface,
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Icon(Icons.download_rounded),
+              onSelected: (value) {
+                if (value == 'excel') {
+                  _exportToExcel();
+                } else if (value == 'pdf') {
+                  _exportToPdf();
+                }
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'excel',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.table_view_rounded,
+                        color: Colors.greenAccent,
+                        size: 20,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Ekspor ke Excel (.xls)',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'pdf',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.picture_as_pdf_rounded,
+                        color: Colors.redAccent,
+                        size: 20,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Ekspor ke PDF (.pdf)',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           IconButton(
             onPressed: _loading ? null : _loadReports,
             icon: const Icon(Icons.refresh),
