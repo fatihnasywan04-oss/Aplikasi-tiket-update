@@ -1536,4 +1536,13 @@ static Future<void> deleteEvent(
       ),
     );
   }
+
+  static Future<Map<String, dynamic>> getOrganizerEventReports() async {
+  return _unwrapMap(
+    await _get(
+      '/admin/reports/events',
+      headers: await _authHeaders(),
+    ),
+  );
+}
 }
