@@ -14,15 +14,42 @@ class AdminDashboardPage extends StatefulWidget {
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
   bool _loading = true;
   String? _error;
+
   int _eventCount = 0;
   int _orderCount = 0;
   int _paymentCount = 0;
+  int _pendingEventCount = 0;
+  int _pendingAccountCount = 0;
+
+  num _totalSales = 0;
+  num _totalPlatformFee = 0;
+
   List<Map<String, dynamic>> _orders = [];
 
   @override
   void initState() {
     super.initState();
     _loadDashboard();
+  }
+
+  num _toNumber(dynamic value) {
+    if (value is num) return value;
+    if (value == null) return 0;
+    return num.tryParse(value.toString().trim()) ?? 0;
+  }
+
+  String _formatRupiah(num value) {
+    final digits = value.round().toString();
+    final buffer = StringBuffer();
+
+    for (int i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) {
+        buffer.write('.');
+      }
+      buffer.write(digits[i]);
+    }
+
+    return 'Rp $buffer';
   }
 
   Future<void> _loadDashboard() async {
@@ -36,6 +63,9 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         ApiService.getEvents(),
         ApiService.getAdminOrders(),
         ApiService.getAdminPayments(),
+        ApiService.getAdminEventReports(),
+        ApiService.getPendingEvents(),
+        ApiService.getAdminEventApplications(),
       ]);
 
       List<dynamic> asList(dynamic result) {
@@ -58,6 +88,18 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       final events = asList(results[0]);
       final orders = asList(results[1]);
       final payments = asList(results[2]);
+      final report = results[3] is Map
+          ? Map<String, dynamic>.from(results[3] as Map)
+          : <String, dynamic>{};
+      final pendingEvents = asList(results[4]);
+      final applications = asList(results[5]);
+
+      final pendingApps = applications.whereType().where((item) {
+        final status = (item['status'] ?? item['application_status'] ?? 'pending')
+            .toString()
+            .toLowerCase();
+        return status == 'pending';
+      }).length;
 
       if (!mounted) return;
 
@@ -65,6 +107,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         _eventCount = events.length;
         _orderCount = orders.length;
         _paymentCount = payments.length;
+        _pendingEventCount = pendingEvents.length;
+        _pendingAccountCount = pendingApps;
+        _totalSales = _toNumber(report['total_sales']);
+        _totalPlatformFee = _toNumber(report['total_platform_fee']);
         _orders = orders
             .whereType()
             .map((e) => Map<String, dynamic>.from(e))
@@ -73,7 +119,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -133,10 +179,20 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       ),
                       const SizedBox(height: 14),
                       _statCard(
+                        title: 'Pendapatan Komisi Platform (5%)',
+                        value: _formatRupiah(_totalPlatformFee),
+                        subtitle: 'Total transaksi (GMV): ${_formatRupiah(_totalSales)}',
+                        icon: Icons.account_balance_wallet_outlined,
+                        accent: AppColors.gold,
+                        valueColor: AppColors.gold,
+                        route: '/admin/reports',
+                      ),
+                      const SizedBox(height: 12),
+                      _statCard(
                         title: 'Total Event',
                         value: '$_eventCount',
                         icon: Icons.event_outlined,
-                        accent: AppColors.gold,
+                        accent: AppColors.primaryLight,
                         route: '/admin/events',
                       ),
                       const SizedBox(height: 12),
@@ -165,9 +221,50 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 24),
+                      _buildSectionTitle(
+                        'Antrean Moderasi',
+                        Icons.pending_actions_outlined,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _statCard(
+                              title: 'Review Event',
+                              value: '$_pendingEventCount',
+                              icon: Icons.rate_review_outlined,
+                              accent: _pendingEventCount > 0
+                                  ? Colors.orange
+                                  : AppColors.textMuted,
+                              valueColor: _pendingEventCount > 0
+                                  ? Colors.orange
+                                  : AppColors.text,
+                              route: '/admin/review-events',
+                              compact: true,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _statCard(
+                              title: 'Akun Organizer',
+                              value: '$_pendingAccountCount',
+                              icon: Icons.manage_accounts_outlined,
+                              accent: _pendingAccountCount > 0
+                                  ? Colors.orange
+                                  : AppColors.textMuted,
+                              valueColor: _pendingAccountCount > 0
+                                  ? Colors.orange
+                                  : AppColors.text,
+                              route: '/admin/admin-event-applications',
+                              compact: true,
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 28),
                       _buildSectionTitle(
-                        'Pesanan terbaru',
+                        'Pesanan Terbaru',
                         Icons.receipt_long_outlined,
                       ),
                       const SizedBox(height: 14),
@@ -181,7 +278,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     );
   }
 
-Widget _buildSectionTitle(
+  Widget _buildSectionTitle(
     String title,
     IconData icon,
   ) {
@@ -220,6 +317,8 @@ Widget _buildSectionTitle(
     required IconData icon,
     required Color accent,
     required String route,
+    String? subtitle,
+    Color? valueColor,
     bool compact = false,
   }) {
     return Material(
@@ -270,11 +369,23 @@ Widget _buildSectionTitle(
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: AppColors.text,
+                        color: valueColor ?? AppColors.text,
                         fontSize: compact ? 20 : 23,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
