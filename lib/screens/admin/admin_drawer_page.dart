@@ -4,13 +4,44 @@ import '../../api_service.dart';
 import '../../core/app_colors.dart';
 import '../auth/login_page.dart';
 
-class AdminDrawerPage extends StatelessWidget {
+class AdminDrawerPage extends StatefulWidget {
   final String currentRoute;
 
   const AdminDrawerPage({
     super.key,
     this.currentRoute = '/admin',
   });
+
+  @override
+  State<AdminDrawerPage> createState() => _AdminDrawerPageState();
+}
+
+class _AdminDrawerPageState extends State<AdminDrawerPage> {
+  String _accountName = 'Super Admin';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccountInfo();
+  }
+
+  Future<void> _loadAccountInfo() async {
+    final cachedName = (await ApiService.getUsername())?.trim();
+    if (cachedName != null && cachedName.isNotEmpty && mounted) {
+      setState(() => _accountName = cachedName);
+    }
+
+    try {
+      final me = await ApiService.getMe();
+      final freshName = (me['name'] ?? me['username'])?.toString().trim();
+
+      if (freshName != null && freshName.isNotEmpty && mounted) {
+        setState(() => _accountName = freshName);
+      }
+    } catch (_) {
+      // Pertahankan nama dari SharedPreferences atau fallback jika gagal memuat.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -200,14 +231,30 @@ class AdminDrawerPage extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 14),
-          const Expanded(
-            child: Text(
-              'Panel Admin',
-              style: TextStyle(
-                color: AppColors.text,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _accountName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Super Admin',
+                  style: TextStyle(
+                    color: AppColors.gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -221,7 +268,7 @@ class AdminDrawerPage extends StatelessWidget {
     required String title,
     required String route,
   }) {
-    final selected = currentRoute == route;
+    final selected = widget.currentRoute == route;
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -241,21 +288,15 @@ class AdminDrawerPage extends StatelessWidget {
         ),
         leading: Icon(
           icon,
-          color: selected
-              ? AppColors.gold
-              : AppColors.textMuted,
+          color: selected ? AppColors.gold : AppColors.textMuted,
           size: 22,
         ),
         title: Text(
           title,
           style: TextStyle(
-            color: selected
-                ? AppColors.text
-                : AppColors.textSecondary,
+            color: selected ? AppColors.text : AppColors.textSecondary,
             fontSize: 13,
-            fontWeight: selected
-                ? FontWeight.bold
-                : FontWeight.normal,
+            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
           ),
         ),
         trailing: selected
@@ -268,7 +309,7 @@ class AdminDrawerPage extends StatelessWidget {
         onTap: () {
           Navigator.pop(context);
 
-          if (currentRoute == route) return;
+          if (widget.currentRoute == route) return;
 
           Navigator.pushReplacementNamed(context, route);
         },

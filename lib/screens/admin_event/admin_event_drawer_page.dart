@@ -1,53 +1,46 @@
-
 import 'package:flutter/material.dart';
 
 import '../../api_service.dart';
 import '../../core/app_theme.dart';
 import '../auth/login_page.dart';
 
-class AdminEventDrawerPage extends StatelessWidget {
+class AdminEventDrawerPage extends StatefulWidget {
   const AdminEventDrawerPage({super.key});
+
+  @override
+  State<AdminEventDrawerPage> createState() => _AdminEventDrawerPageState();
+}
+
+class _AdminEventDrawerPageState extends State<AdminEventDrawerPage> {
+  String _accountName = 'Admin Event';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccountInfo();
+  }
+
+  Future<void> _loadAccountInfo() async {
+    final cachedName = (await ApiService.getUsername())?.trim();
+    if (cachedName != null && cachedName.isNotEmpty && mounted) {
+      setState(() => _accountName = cachedName);
+    }
+
+    try {
+      final me = await ApiService.getMe();
+      final freshName = (me['name'] ?? me['username'])?.toString().trim();
+
+      if (freshName != null && freshName.isNotEmpty && mounted) {
+        setState(() => _accountName = freshName);
+      }
+    } catch (_) {
+      // Pertahankan nama dari SharedPreferences atau fallback jika gagal memuat.
+    }
+  }
 
   // ============================================================
   // NAVIGASI
   // ============================================================
-
-  // void _navigate(
-  //   BuildContext context,
-  //   String route,
-  // ) {
-  //   // Pesanan dan pembayaran membutuhkan eventId.
-  //   // Jika dibuka dari drawer, arahkan ke daftar event dahulu.
-  //   // Pengguna dapat memilih event, kemudian membuka halaman
-  //   // pesanan atau pembayaran dari detail event.
-  //   String destination = route;
-
-  //   if (route == '/admin-event/orders' ||
-  //       route == '/admin-event/payments') {
-  //     destination = '/admin-event/events';
-  //   }
-
-  //   final currentRoute = ModalRoute.of(context)?.settings.name;
-
-  //   // Jika halaman tujuan sedang aktif, cukup tutup drawer.
-  //   if (currentRoute == destination) {
-  //     Navigator.of(context).pop();
-  //     return;
-  //   }
-
-  //   // Tutup drawer terlebih dahulu.
-  //   Navigator.of(context).pop();
-
-  //   // Jalankan navigasi setelah drawer ditutup.
-  //   WidgetsBinding.instance.addPostFrameCallback((_) {
-  //     if (!context.mounted) return;
-
-  //     Navigator.of(context).pushNamedAndRemoveUntil(
-  //       destination,
-  //       (route) => false,
-  //     );
-  //   });
-  // }
 
   void _navigate(
     BuildContext context,
@@ -151,15 +144,6 @@ class AdminEventDrawerPage extends StatelessWidget {
     required String route,
   }) {
     final currentRoute = ModalRoute.of(context)?.settings.name;
-
-    // Pesanan dan Pembayaran merupakan halaman turunan event.
-    // Tandai menu tersebut aktif ketika pengguna berada di detail
-    // event atau halaman terkait.
-    // final isSelected = currentRoute == route ||
-    //     ((route == '/admin-event/orders' ||
-    //             route == '/admin-event/payments') &&
-    //         (currentRoute == '/admin-event/events'));
-
     final isSelected = currentRoute == route;
 
     return Padding(
@@ -177,19 +161,13 @@ class AdminEventDrawerPage extends StatelessWidget {
         ),
         leading: Icon(
           icon,
-          color: isSelected
-              ? AppTheme.primary
-              : Colors.white70,
+          color: isSelected ? AppTheme.primary : Colors.white70,
         ),
         title: Text(
           title,
           style: TextStyle(
-            color: isSelected
-                ? AppTheme.primary
-                : Colors.white,
-            fontWeight: isSelected
-                ? FontWeight.bold
-                : FontWeight.normal,
+            color: isSelected ? AppTheme.primary : Colors.white,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
           ),
         ),
         onTap: () {
@@ -249,14 +227,30 @@ class AdminEventDrawerPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
-                    child: Text(
-                      'Panel Admin Event',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _accountName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Admin Event',
+                          style: TextStyle(
+                            color: AppTheme.primary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -276,35 +270,30 @@ class AdminEventDrawerPage extends StatelessWidget {
                     title: 'Dashboard',
                     route: '/admin-event',
                   ),
-
                   _buildMenuItem(
                     context: context,
                     icon: Icons.event_outlined,
                     title: 'Kelola Event',
                     route: '/admin-event/events',
                   ),
-
                   _buildMenuItem(
                     context: context,
                     icon: Icons.confirmation_number_outlined,
                     title: 'Pesanan',
                     route: '/admin-event/orders',
                   ),
-
                   _buildMenuItem(
                     context: context,
                     icon: Icons.payments_outlined,
                     title: 'Pembayaran',
                     route: '/admin-event/payments',
                   ),
-
                   _buildMenuItem(
                     context: context,
                     icon: Icons.bar_chart_outlined,
                     title: 'Laporan Penjualan',
                     route: '/admin-event/reports',
                   ),
-
                   const Padding(
                     padding: EdgeInsets.fromLTRB(
                       20,
@@ -322,7 +311,6 @@ class AdminEventDrawerPage extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   _buildMenuItem(
                     context: context,
                     icon: Icons.pending_actions_outlined,
