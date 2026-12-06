@@ -22,6 +22,26 @@ class _AdminEventDashboardPageState
     _dashboardFuture = _loadDashboard();
   }
 
+  num _toNumber(dynamic value) {
+    if (value is num) return value;
+    if (value == null) return 0;
+    return num.tryParse(value.toString().trim()) ?? 0;
+  }
+
+  String _formatRupiah(num value) {
+    final digits = value.round().toString();
+    final buffer = StringBuffer();
+
+    for (int i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) {
+        buffer.write('.');
+      }
+      buffer.write(digits[i]);
+    }
+
+    return 'Rp $buffer';
+  }
+
   // ============================================================
   // LOAD DASHBOARD
   // ============================================================
@@ -31,11 +51,13 @@ class _AdminEventDashboardPageState
       ApiService.getMyEvents(),
       ApiService.getOrganizerOrders(),
       ApiService.getOrganizerPayments(),
+      ApiService.getOrganizerEventReports(),
     ]);
 
-    final events = results[0];
-    final orders = results[1];
-    final payments = results[2];
+    final events = results[0] as List<Map<String, dynamic>>;
+    final orders = results[1] as List<Map<String, dynamic>>;
+    final payments = results[2] as List<Map<String, dynamic>>;
+    final report = results[3] as Map<String, dynamic>;
 
     int pendingEvents = 0;
     int approvedEvents = 0;
@@ -113,6 +135,8 @@ class _AdminEventDashboardPageState
       'successful_payments': successfulPayments,
       'pending_payments': pendingPayments,
       'failed_payments': failedPayments,
+      'total_sales': _toNumber(report['total_sales']),
+      'total_net_income': _toNumber(report['total_net_income']),
     };
   }
 
@@ -172,13 +196,18 @@ class _AdminEventDashboardPageState
   // METRIC CARD
   // ============================================================
 
-Widget _buildMetric({
+  Widget _buildMetric({
     required String title,
-    required int value,
+    required String value,
     required IconData icon,
     required String route,
+    String? subtitle,
+    Color? accentColor,
+    Color? valueColor,
     bool compact = false,
   }) {
+    final accent = accentColor ?? AppTheme.primary;
+
     return Material(
       color: AppTheme.surface,
       borderRadius: BorderRadius.circular(16),
@@ -199,12 +228,12 @@ Widget _buildMetric({
                 width: compact ? 40 : 44,
                 height: compact ? 40 : 44,
                 decoration: BoxDecoration(
-                  color: AppTheme.primary.withValues(alpha: 0.15),
+                  color: accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   icon,
-                  color: AppTheme.primary,
+                  color: accent,
                   size: compact ? 20 : 22,
                 ),
               ),
@@ -224,13 +253,27 @@ Widget _buildMetric({
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      value.toString(),
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Colors.white,
+                        color: valueColor ?? Colors.white,
                         fontSize: compact ? 20 : 22,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -369,6 +412,9 @@ Widget _buildMetric({
     final failedPayments =
         _readNumber(data, 'failed_payments');
 
+    final totalSales = _toNumber(data['total_sales']);
+    final totalNetIncome = _toNumber(data['total_net_income']);
+
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -376,8 +422,20 @@ Widget _buildMetric({
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           _buildMetric(
+            title: 'Pendapatan Bersih Saya (95%)',
+            value: _formatRupiah(totalNetIncome),
+            subtitle: 'Total omzet: ${_formatRupiah(totalSales)}',
+            icon: Icons.account_balance_wallet_outlined,
+            accentColor: Colors.greenAccent,
+            valueColor: Colors.greenAccent,
+            route: '/admin-event/reports',
+          ),
+
+          const SizedBox(height: 10),
+
+          _buildMetric(
             title: 'Total Event Saya',
-            value: totalEvents,
+            value: '$totalEvents',
             icon: Icons.event_outlined,
             route: '/admin-event/events',
           ),
@@ -389,7 +447,7 @@ Widget _buildMetric({
               Expanded(
                 child: _buildMetric(
                   title: 'Total Pesanan',
-                  value: totalOrders,
+                  value: '$totalOrders',
                   icon: Icons.confirmation_number_outlined,
                   route: '/admin-event/orders',
                   compact: true,
@@ -399,7 +457,7 @@ Widget _buildMetric({
               Expanded(
                 child: _buildMetric(
                   title: 'Total Pembayaran',
-                  value: totalPayments,
+                  value: '$totalPayments',
                   icon: Icons.payments_outlined,
                   route: '/admin-event/payments',
                   compact: true,
