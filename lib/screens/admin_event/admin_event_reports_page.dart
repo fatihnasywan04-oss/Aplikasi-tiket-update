@@ -194,7 +194,7 @@ class _AdminEventReportsPageState
         '<Style ss:ID="Currency"><NumberFormat ss:Format="#,##0"/></Style>',
       );
       buffer.writeln('</Styles>');
-      buffer.writeln('<Worksheet ss:Name="Laporan Event Saya">');
+      buffer.writeln('<Worksheet ss:Name="Laporan Penjualan">');
       buffer.writeln('<Table>');
 
       buffer.writeln(
@@ -206,7 +206,7 @@ class _AdminEventReportsPageState
       buffer.writeln('<Row></Row>');
 
       buffer.writeln(
-        '<Row><Cell ss:StyleID="Bold"><Data ss:Type="String">Ringkasan Laporan Saya</Data></Cell></Row>',
+        '<Row><Cell ss:StyleID="Bold"><Data ss:Type="String">Ringkasan Laporan</Data></Cell></Row>',
       );
       buffer.writeln(
         '<Row><Cell><Data ss:Type="String">Total Event Saya</Data></Cell>'
@@ -415,7 +415,7 @@ class _AdminEventReportsPageState
             ),
             pw.SizedBox(height: 18),
             pw.Text(
-              'Laporan Per Event Saya',
+              'Laporan Per Event',
               style: pw.TextStyle(
                 fontSize: 13,
                 fontWeight: pw.FontWeight.bold,
@@ -728,7 +728,7 @@ class _AdminEventReportsPageState
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'Ringkasan Laporan Saya',
+          'Ringkasan Laporan',
           style: TextStyle(
             color: Colors.white,
             fontSize: 18,
@@ -781,7 +781,7 @@ class _AdminEventReportsPageState
         ),
         const SizedBox(height: 16),
         const Text(
-          'Laporan Per Event Saya',
+          'Laporan Per Event',
           style: TextStyle(
             color: Colors.white,
             fontSize: 18,
@@ -811,7 +811,7 @@ class _AdminEventReportsPageState
       backgroundColor: AppTheme.background,
       drawer: const AdminEventDrawerPage(),
       appBar: AppBar(
-        title: const Text('Laporan Event Saya'),
+        title: const Text('Laporan Penjualan'),
         backgroundColor: AppTheme.surface,
         foregroundColor: AppTheme.text,
         leading: Builder(
