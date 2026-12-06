@@ -66,7 +66,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         _orderCount = orders.length;
         _paymentCount = payments.length;
         _orders = orders
-            .whereType<Map>()
+            .whereType()
             .map((e) => Map<String, dynamic>.from(e))
             .take(5)
             .toList();
@@ -79,6 +79,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     }
   }
 
+  void _openRoute(String route) {
+    Navigator.pushReplacementNamed(context, route);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -87,27 +91,12 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.text,
         elevation: 0,
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'HIKARI ADMIN',
-              style: TextStyle(
-                color: AppColors.text,
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-              ),
-            ),
-            Text(
-              'Event Management',
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 11,
-                fontWeight: FontWeight.normal,
-              ),
-            ),
-          ],
+        title: const Text(
+          'Dashboard',
+          style: TextStyle(
+            color: AppColors.text,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         actions: [
           IconButton(
@@ -115,7 +104,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             onPressed: _loadDashboard,
             icon: const Icon(
               Icons.refresh_rounded,
-              color: AppColors.gold,
+              color: AppColors.text,
             ),
           ),
           const SizedBox(width: 6),
@@ -138,52 +127,47 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
                     children: [
-                      _buildWelcomeCard(),
-                      const SizedBox(height: 26),
                       _buildSectionTitle(
-                        'Ringkasan',
-                        'Statistik aplikasi Hikari',
+                        'Ringkasan Statistik Aplikasi',
                         Icons.analytics_outlined,
                       ),
                       const SizedBox(height: 14),
-                      GridView.count(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: 1.35,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
+                      _statCard(
+                        title: 'Total Event',
+                        value: '$_eventCount',
+                        icon: Icons.event_outlined,
+                        accent: AppColors.gold,
+                        route: '/admin/events',
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
                         children: [
-                          _stat(
-                            'Total Event',
-                            '$_eventCount',
-                            Icons.event_outlined,
-                            AppColors.gold,
+                          Expanded(
+                            child: _statCard(
+                              title: 'Total Pesanan',
+                              value: '$_orderCount',
+                              icon: Icons.receipt_long_outlined,
+                              accent: AppColors.primaryLight,
+                              route: '/admin/orders',
+                              compact: true,
+                            ),
                           ),
-                          _stat(
-                            'Total Pesanan',
-                            '$_orderCount',
-                            Icons.receipt_long_outlined,
-                            AppColors.primaryLight,
-                          ),
-                          _stat(
-                            'Pembayaran',
-                            '$_paymentCount',
-                            Icons.payments_outlined,
-                            AppColors.sakura,
-                          ),
-                          _stat(
-                            'Status',
-                            'Aktif',
-                            Icons.verified_outlined,
-                            AppColors.success,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _statCard(
+                              title: 'Total Pembayaran',
+                              value: '$_paymentCount',
+                              icon: Icons.payments_outlined,
+                              accent: AppColors.sakura,
+                              route: '/admin/payments',
+                              compact: true,
+                            ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 28),
                       _buildSectionTitle(
                         'Pesanan terbaru',
-                        'Lima pesanan terakhir',
                         Icons.receipt_long_outlined,
                       ),
                       const SizedBox(height: 14),
@@ -197,109 +181,8 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     );
   }
 
-  Widget _buildWelcomeCard() {
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.surface,
-            AppColors.primaryPale,
-            Color(0xFF30131E),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: AppColors.gold.withValues(alpha: 0.25),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.12),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(9),
-                decoration: BoxDecoration(
-                  color: AppColors.gold.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.waving_hand_rounded,
-                  color: AppColors.gold,
-                  size: 23,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Text(
-                'ADMIN PANEL',
-                style: TextStyle(
-                  color: AppColors.gold,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 2,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Selamat datang!',
-            style: TextStyle(
-              color: AppColors.text,
-              fontSize: 25,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 9),
-          const Text(
-            'Pantau dan kelola event, pesanan, serta pembayaran Hikari dari satu tempat.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              height: 1.6,
-              fontSize: 13,
-            ),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            height: 1,
-            color: AppColors.border,
-          ),
-          const SizedBox(height: 14),
-          const Row(
-            children: [
-              Icon(
-                Icons.shield_outlined,
-                color: AppColors.success,
-                size: 17,
-              ),
-              SizedBox(width: 7),
-              Text(
-                'Panel administrator',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionTitle(
+Widget _buildSectionTitle(
     String title,
-    String subtitle,
     IconData icon,
   ) {
     return Row(
@@ -318,83 +201,91 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         ),
         const SizedBox(width: 11),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 11,
-                ),
-              ),
-            ],
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.text,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _stat(
-    String title,
-    String value,
-    IconData icon,
-    Color accent,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
+  Widget _statCard({
+    required String title,
+    required String value,
+    required IconData icon,
+    required Color accent,
+    required String route,
+    bool compact = false,
+  }) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: () => _openRoute(route),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.border,
+        child: Container(
+          padding: EdgeInsets.all(compact ? 15 : 17),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: AppColors.border,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(compact ? 9 : 11),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  icon,
+                  color: accent,
+                  size: compact ? 20 : 23,
+                ),
+              ),
+              SizedBox(width: compact ? 11 : 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.text,
+                        fontSize: compact ? 20 : 23,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
+                size: 20,
+              ),
+            ],
+          ),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(
-              icon,
-              color: accent,
-              size: 21,
-            ),
-          ),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 11,
-            ),
-          ),
-        ],
       ),
     );
   }
