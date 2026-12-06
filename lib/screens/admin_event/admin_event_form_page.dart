@@ -350,6 +350,15 @@ class _AdminEventFormPageState extends State<AdminEventFormPage> {
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
+  String _timeLabel(TimeOfDay? time) {
+    if (time == null) return 'Pilih waktu';
+
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      time,
+      alwaysUse24HourFormat: true,
+    );
+  }
+
   Future<void> _pickEventImage() async {
     if (_saving) return;
 
@@ -553,9 +562,16 @@ class _AdminEventFormPageState extends State<AdminEventFormPage> {
     final picked = await showTimePicker(
       context: context,
       initialTime: _selectedTime ?? const TimeOfDay(hour: 19, minute: 0),
+      initialEntryMode: TimePickerEntryMode.input,
       helpText: 'Pilih waktu mulai event',
       cancelText: 'Batal',
       confirmText: 'Pilih',
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        );
+      },
     );
 
     if (picked == null || !mounted) return;
@@ -587,10 +603,17 @@ class _AdminEventFormPageState extends State<AdminEventFormPage> {
   Future<void> _pickEndTime() async {
     final picked = await showTimePicker(
       context: context,
+      initialEntryMode: TimePickerEntryMode.input,
       initialTime: _selectedEndTime ?? const TimeOfDay(hour: 21, minute: 0),
       helpText: 'Pilih waktu selesai event',
       cancelText: 'Batal',
       confirmText: 'Pilih',
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        );
+      },
     );
 
     if (picked == null || !mounted) return;
@@ -1241,8 +1264,7 @@ class _AdminEventFormPageState extends State<AdminEventFormPage> {
                     _buildDateTimePicker(
                       title: 'Tanggal dan waktu mulai event * (WIB)',
                       dateLabel: _dateLabel(_selectedDate),
-                      timeLabel:
-                          _selectedTime?.format(context) ?? 'Pilih waktu',
+                        timeLabel: _timeLabel(_selectedTime),
                       onPickDate: _pickStartDate,
                       onPickTime: _pickStartTime,
                     ),
@@ -1250,8 +1272,7 @@ class _AdminEventFormPageState extends State<AdminEventFormPage> {
                     _buildDateTimePicker(
                       title: 'Tanggal dan waktu selesai event * (WIB)',
                       dateLabel: _dateLabel(_selectedEndDate),
-                      timeLabel:
-                          _selectedEndTime?.format(context) ?? 'Pilih waktu',
+                        timeLabel: _timeLabel(_selectedEndTime),
                       onPickDate: _pickEndDate,
                       onPickTime: _pickEndTime,
                     ),
