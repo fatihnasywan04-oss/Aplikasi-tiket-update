@@ -680,7 +680,6 @@ class _AdminEventRequestsPageState extends State<AdminEventRequestsPage> {
           'Pengajuan Perubahan',
           style: TextStyle(
             fontWeight: FontWeight.bold,
-            fontSize: 17,
           ),
         ),
         actions: [
