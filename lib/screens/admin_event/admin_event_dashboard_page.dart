@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../api_service.dart';
@@ -140,6 +139,17 @@ class _AdminEventDashboardPageState
   }
 
   // ============================================================
+  // NAVIGASI PINTASAN
+  // ============================================================
+
+  void _openRoute(String route) {
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      route,
+      (r) => false,
+    );
+  }
+
+  // ============================================================
   // READ NUMBER
   // ============================================================
 
@@ -162,77 +172,140 @@ class _AdminEventDashboardPageState
   // METRIC CARD
   // ============================================================
 
-  Widget _buildMetric({
+Widget _buildMetric({
     required String title,
     required int value,
     required IconData icon,
-    String? subtitle,
+    required String route,
+    bool compact = false,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: AppTheme.primary.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(
-              icon,
-              color: AppTheme.primary,
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: () => _openRoute(route),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: EdgeInsets.all(compact ? 14 : 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.08),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: compact ? 40 : 44,
+                height: compact ? 40 : 44,
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  value.toString(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 23,
-                    fontWeight: FontWeight.bold,
-                  ),
+                child: Icon(
+                  icon,
+                  color: AppTheme.primary,
+                  size: compact ? 20 : 22,
                 ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: Colors.white54,
-                      fontSize: 11,
+              ),
+              SizedBox(width: compact ? 10 : 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
-                ],
-              ],
-            ),
+                    const SizedBox(height: 4),
+                    Text(
+                      value.toString(),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: compact ? 20 : 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white38,
+                size: 20,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
   // ============================================================
-  // STATUS ROW
+  // STATUS CARD & ROW
   // ============================================================
+
+  Widget _buildStatusCard({
+    required String title,
+    required List<Widget> rows,
+    String? route,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.08),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              if (route != null)
+                InkWell(
+                  onTap: () => _openRoute(route),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    child: Text(
+                      'Lihat',
+                      style: TextStyle(
+                        color: AppTheme.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...rows,
+        ],
+      ),
+    );
+  }
 
   Widget _buildStatusRow({
     required String title,
@@ -240,12 +313,12 @@ class _AdminEventDashboardPageState
     required Color color,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Container(
-            width: 9,
-            height: 9,
+            width: 8,
+            height: 8,
             decoration: BoxDecoration(
               color: color,
               shape: BoxShape.circle,
@@ -300,253 +373,112 @@ class _AdminEventDashboardPageState
       onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: LinearGradient(
-                colors: [
-                  AppTheme.primary.withValues(alpha: 0.28),
-                  AppTheme.surface,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'HIKARI ORGANIZER',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 12),
-                Text(
-                  'Dashboard Admin Event',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 23,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Kelola event milikmu, pantau pesanan, '
-                  'dan lihat aktivitas pembayaran.',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
+          _buildMetric(
+            title: 'Total Event Saya',
+            value: totalEvents,
+            icon: Icons.event_outlined,
+            route: '/admin-event/events',
           ),
 
-          const SizedBox(height: 24),
+          const SizedBox(height: 10),
 
-          const Text(
-            'Ringkasan Aktivitas',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: _buildMetric(
+                  title: 'Total Pesanan',
+                  value: totalOrders,
+                  icon: Icons.confirmation_number_outlined,
+                  route: '/admin-event/orders',
+                  compact: true,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildMetric(
+                  title: 'Total Pembayaran',
+                  value: totalPayments,
+                  icon: Icons.payments_outlined,
+                  route: '/admin-event/payments',
+                  compact: true,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 18),
+
+          _buildStatusCard(
+            title: 'Status Pengajuan Event',
+            route: '/admin-event/events',
+            rows: [
+              _buildStatusRow(
+                title: 'Menunggu persetujuan',
+                value: pendingEvents,
+                color: Colors.orange,
+              ),
+              _buildStatusRow(
+                title: 'Disetujui',
+                value: approvedEvents,
+                color: Colors.green,
+              ),
+              _buildStatusRow(
+                title: 'Ditolak',
+                value: rejectedEvents,
+                color: Colors.redAccent,
+              ),
+            ],
           ),
 
           const SizedBox(height: 14),
 
-          _buildMetric(
-            title: 'Total Event',
-            value: totalEvents,
-            icon: Icons.event,
-            subtitle: 'Semua status pengajuan',
+          _buildStatusCard(
+            title: 'Status Pesanan',
+            route: '/admin-event/orders',
+            rows: [
+              _buildStatusRow(
+                title: 'Sudah dibayar',
+                value: paidOrders,
+                color: Colors.green,
+              ),
+              _buildStatusRow(
+                title: 'Menunggu pembayaran',
+                value: pendingOrders,
+                color: Colors.orange,
+              ),
+              _buildStatusRow(
+                title: 'Dibatalkan',
+                value: cancelledOrders,
+                color: Colors.redAccent,
+              ),
+            ],
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          _buildMetric(
-            title: 'Total Pesanan',
-            value: totalOrders,
-            icon: Icons.confirmation_number_outlined,
+          _buildStatusCard(
+            title: 'Status Pembayaran',
+            route: '/admin-event/payments',
+            rows: [
+              _buildStatusRow(
+                title: 'Berhasil',
+                value: successfulPayments,
+                color: Colors.green,
+              ),
+              _buildStatusRow(
+                title: 'Menunggu',
+                value: pendingPayments,
+                color: Colors.orange,
+              ),
+              _buildStatusRow(
+                title: 'Gagal / dibatalkan',
+                value: failedPayments,
+                color: Colors.redAccent,
+              ),
+            ],
           ),
-
-          const SizedBox(height: 12),
-
-          _buildMetric(
-            title: 'Total Pembayaran',
-            value: totalPayments,
-            icon: Icons.payments_outlined,
-          ),
-
-          const SizedBox(height: 24),
-
-          // STATUS EVENT
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Status Pengajuan Event',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _buildStatusRow(
-                  title: 'Menunggu persetujuan',
-                  value: pendingEvents,
-                  color: Colors.orange,
-                ),
-                _buildStatusRow(
-                  title: 'Disetujui',
-                  value: approvedEvents,
-                  color: Colors.green,
-                ),
-                _buildStatusRow(
-                  title: 'Ditolak',
-                  value: rejectedEvents,
-                  color: Colors.redAccent,
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // STATUS PESANAN
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Status Pesanan',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _buildStatusRow(
-                  title: 'Sudah dibayar',
-                  value: paidOrders,
-                  color: Colors.green,
-                ),
-                _buildStatusRow(
-                  title: 'Menunggu pembayaran',
-                  value: pendingOrders,
-                  color: Colors.orange,
-                ),
-                _buildStatusRow(
-                  title: 'Dibatalkan',
-                  value: cancelledOrders,
-                  color: Colors.redAccent,
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // STATUS PEMBAYARAN
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Status Pembayaran',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _buildStatusRow(
-                  title: 'Berhasil',
-                  value: successfulPayments,
-                  color: Colors.green,
-                ),
-                _buildStatusRow(
-                  title: 'Menunggu',
-                  value: pendingPayments,
-                  color: Colors.orange,
-                ),
-                _buildStatusRow(
-                  title: 'Gagal / dibatalkan',
-                  value: failedPayments,
-                  color: Colors.redAccent,
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  color: Colors.white70,
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Event baru dari Admin Event harus menunggu '
-                    'persetujuan Super Admin. Perubahan data event '
-                    'dan kelas tiket juga diajukan untuk ditinjau. '
-                    'Pastikan kamu memeriksa status pengajuan '
-                    'secara berkala.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          OutlinedButton.icon(
-            onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Muat ulang dashboard'),
-          ),
-
-          const SizedBox(height: 20),
         ],
       ),
     );
@@ -605,16 +537,11 @@ class _AdminEventDashboardPageState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-
-      // DRAWER ADMIN EVENT
       drawer: const AdminEventDrawerPage(),
-
       appBar: AppBar(
         backgroundColor: AppTheme.background,
         foregroundColor: Colors.white,
         elevation: 0,
-
-        // Tombol hamburger ditampilkan secara eksplisit.
         automaticallyImplyLeading: false,
         leading: Builder(
           builder: (drawerContext) {
@@ -630,16 +557,24 @@ class _AdminEventDashboardPageState
             );
           },
         ),
-
         title: const Text(
-          'Hikari Organizer',
+          'Dashboard',
           style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
           ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Muat ulang dashboard',
+            onPressed: _refresh,
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: Colors.white,
+            ),
+          ),
+        ],
       ),
-
       body: FutureBuilder<Map<String, dynamic>>(
         future: _dashboardFuture,
         builder: (context, snapshot) {
@@ -652,6 +587,10 @@ class _AdminEventDashboardPageState
 
           if (snapshot.hasError) {
             return _buildError(snapshot.error!);
+          }
+
+          if (!snapshot.hasData) {
+            return _buildError(const FormatException('Tidak ada data'));
           }
 
           return _buildDashboard(
