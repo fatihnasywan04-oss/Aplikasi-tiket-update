@@ -1,15 +1,14 @@
-
 import 'package:flutter/material.dart';
 
 import '../../api_service.dart';
-import '../../core/app_theme.dart';
+import '../../core/app_colors.dart';
 import '../../core/currency_formatter.dart';
 import 'admin_event_form_page.dart';
-import 'admin_event_orders_page.dart'; 
-import 'admin_event_payments_page.dart';
 import 'admin_event_ticket_classes_page.dart';
+import 'admin_event_orders_page.dart';
+import 'admin_event_payments_page.dart';
 
-class AdminEventDetailPage extends StatelessWidget {
+class AdminEventDetailPage extends StatefulWidget {
   final Map<String, dynamic> event;
 
   const AdminEventDetailPage({
@@ -17,18 +16,66 @@ class AdminEventDetailPage extends StatelessWidget {
     required this.event,
   });
 
+  @override
+  State<AdminEventDetailPage> createState() => _AdminEventDetailPageState();
+}
+
+class _AdminEventDetailPageState extends State<AdminEventDetailPage> {
+  List<Map<String, dynamic>> _ticketClasses = [];
+  bool _loadingTicketClasses = true;
+
+  int? get _eventId => int.tryParse(
+        _readValue(['id', 'event_id'], fallback: ''),
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    final embedded = widget.event['ticket_classes'];
+    if (embedded is List && embedded.isNotEmpty) {
+      _ticketClasses = embedded
+          .whereType()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      _loadingTicketClasses = false;
+    }
+    _loadTicketClasses();
+  }
+
+  Future<void> _loadTicketClasses() async {
+    final id = _eventId;
+    if (id == null || id <= 0) {
+      if (mounted) setState(() => _loadingTicketClasses = false);
+      return;
+    }
+
+    try {
+      final fetched = await ApiService.getTicketClasses(id);
+      if (!mounted) return;
+      setState(() {
+        _ticketClasses = fetched;
+        _loadingTicketClasses = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingTicketClasses = false);
+    }
+  }
+
+  // ============================================================
+  // HELPERS
+  // ============================================================
+
   String _readValue(
     List<String> keys, {
     String fallback = '-',
   }) {
     for (final key in keys) {
-      final value = event[key];
-
+      final value = widget.event[key];
       if (value != null && value.toString().trim().isNotEmpty) {
         return value.toString();
       }
     }
-
     return fallback;
   }
 
@@ -42,7 +89,9 @@ class AdminEventDetailPage extends StatelessWidget {
 
     return '${date.day.toString().padLeft(2, '0')}/'
         '${date.month.toString().padLeft(2, '0')}/'
-        '${date.year}';
+        '${date.year} '
+        '${date.hour.toString().padLeft(2, '0')}:'
+        '${date.minute.toString().padLeft(2, '0')}';
   }
 
   String _statusLabel(String status) {
@@ -65,16 +114,82 @@ class AdminEventDetailPage extends StatelessWidget {
       case 'pending':
         return Colors.orange;
       case 'rejected':
-        return Colors.red;
+        return AppColors.error;
       default:
         return Colors.grey;
     }
   }
 
-  Widget _info(String label, String value) {
+  String _priceRangeText() {
+    if (_loadingTicketClasses && _ticketClasses.isEmpty) {
+      return 'Memuat...';
+    }
+
+    final prices = <num>[];
+    for (final item in _ticketClasses) {
+      final raw = item['price'];
+      final parsed = raw is num ? raw : num.tryParse(raw?.toString() ?? '');
+      if (parsed != null && parsed.isFinite && parsed >= 0) {
+        prices.add(parsed);
+      }
+    }
+
+    if (prices.isEmpty) {
+      final fallback = num.tryParse(
+        _readValue(['price', 'ticket_price'], fallback: '').trim(),
+      );
+      if (fallback == null) return '-';
+      return fallback == 0 ? 'Gratis' : formatRupiah(fallback);
+    }
+
+    prices.sort();
+    final minPrice = prices.first;
+    final maxPrice = prices.last;
+
+    String label(num amount) => amount == 0 ? 'Gratis' : formatRupiah(amount);
+
+    if (minPrice == maxPrice) {
+      return label(minPrice);
+    }
+
+    return '${label(minPrice)} - ${label(maxPrice)}';
+  }
+
+  String _totalAvailableTicketsText() {
+    if (_loadingTicketClasses && _ticketClasses.isEmpty) {
+      return 'Memuat...';
+    }
+
+    if (_ticketClasses.isEmpty) {
+      return _readValue(['available_tickets', 'stock']);
+    }
+
+    int total = 0;
+    for (final item in _ticketClasses) {
+      final raw = item['available_tickets'] ?? item['stock'];
+      final stock = raw is int
+          ? raw
+          : (raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '') ?? 0);
+      total += stock;
+    }
+
+    return '$total tiket (${_ticketClasses.length} kelas tiket)';
+  }
+
+  // ============================================================
+  // WIDGETS
+  // ============================================================
+
+  Widget _infoCard(String label, String value) {
     return Card(
-      color: AppTheme.surface,
+      color: AppColors.surface,
       margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: AppColors.border.withValues(alpha: 0.5),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -83,15 +198,15 @@ class AdminEventDetailPage extends StatelessWidget {
             Text(
               label,
               style: const TextStyle(
-                color: Colors.white60,
-                fontSize: 13,
+                color: AppColors.textMuted,
+                fontSize: 12,
               ),
             ),
             const SizedBox(height: 5),
             Text(
               value,
               style: const TextStyle(
-                color: Colors.white,
+                color: AppColors.text,
                 fontSize: 15,
               ),
             ),
@@ -101,12 +216,68 @@ class AdminEventDetailPage extends StatelessWidget {
     );
   }
 
+  Widget _statusAndCategoryCards(String status, String category) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 300) {
+          return Column(
+            children: [
+              _statusCard(status),
+              _infoCard('Kategori', category),
+            ],
+          );
+        }
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _statusCard(status)),
+              const SizedBox(width: 8),
+              Expanded(child: _infoCard('Kategori', category)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _dateCards(String startDate, String endDate) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 300) {
+          return Column(
+            children: [
+              _infoCard('Tanggal Mulai', startDate),
+              _infoCard('Tanggal Selesai', endDate),
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _infoCard('Tanggal Mulai', startDate)),
+            const SizedBox(width: 8),
+            Expanded(child: _infoCard('Tanggal Selesai', endDate)),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _statusCard(String status) {
     final color = _statusColor(status);
 
     return Card(
-      color: AppTheme.surface,
+      color: AppColors.surface,
       margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: AppColors.border.withValues(alpha: 0.5),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -115,8 +286,8 @@ class AdminEventDetailPage extends StatelessWidget {
             const Text(
               'Status Persetujuan',
               style: TextStyle(
-                color: Colors.white60,
-                fontSize: 13,
+                color: AppColors.textMuted,
+                fontSize: 12,
               ),
             ),
             const SizedBox(height: 8),
@@ -137,19 +308,10 @@ class AdminEventDetailPage extends StatelessWidget {
                 style: TextStyle(
                   color: color,
                   fontWeight: FontWeight.bold,
+                  fontSize: 13,
                 ),
               ),
             ),
-            if (status.toLowerCase() == 'pending') ...[
-              const SizedBox(height: 10),
-              const Text(
-                'Event sedang menunggu pemeriksaan Super Admin.',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                ),
-              ),
-            ],
             if (status.toLowerCase() == 'rejected') ...[
               const SizedBox(height: 10),
               Text(
@@ -159,7 +321,7 @@ class AdminEventDetailPage extends StatelessWidget {
                   'admin_event_rejection_reason',
                 ])}',
                 style: const TextStyle(
-                  color: Colors.redAccent,
+                  color: AppColors.error,
                   fontSize: 12,
                 ),
               ),
@@ -170,28 +332,74 @@ class AdminEventDetailPage extends StatelessWidget {
     );
   }
 
-    Future<void> _submitDeletion(
-    BuildContext context,
-    int eventId,
-  ) async {
-    final reason = await showDialog<String>(
+  // ============================================================
+  // ACTIONS
+  // ============================================================
+
+  Future<void> _confirmDeleteRequest(BuildContext context, int eventId) async {
+    final title = _readValue(
+      ['title', 'name', 'nama_event'],
+      fallback: 'Event ini',
+    );
+    final reasonController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => const _DeletionRequestDialog(),
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text('Ajukan Penghapusan "$title"?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pengajuan penghapusan event akan ditinjau oleh Super Admin.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Alasan penghapusan (opsional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ajukan Hapus'),
+          ),
+        ],
+      ),
     );
 
-    if (reason == null || reason.trim().isEmpty) return;
+    final reason = reasonController.text.trim();
+    reasonController.dispose();
+
+    if (confirmed != true || !context.mounted) return;
 
     try {
       await ApiService.deleteEvent(
         eventId,
-        reason: reason.trim(),
+        reason: reason.isEmpty ? null : reason,
       );
 
       if (!context.mounted) return;
 
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
-          content: Text('Permintaan penghapusan berhasil dikirim.'),
+          content: Text('Pengajuan penghapusan event berhasil dikirim.'),
+          behavior: SnackBarBehavior.floating,
         ),
       );
 
@@ -202,28 +410,31 @@ class AdminEventDetailPage extends StatelessWidget {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            'Gagal mengajukan penghapusan: '
+            'Gagal mengajukan penghapusan event: '
             '${e.toString().replaceFirst('Exception: ', '')}',
           ),
+          behavior: SnackBarBehavior.floating,
         ),
       );
     }
   }
 
+  // ============================================================
+  // BUILD
+  // ============================================================
+
   @override
   Widget build(BuildContext context) {
-    final eventId = int.tryParse(
-      _readValue(['id', 'event_id'], fallback: ''),
-    );
+    final eventId = _eventId;
 
     if (eventId == null) {
       return Scaffold(
-        backgroundColor: AppTheme.background,
-        // drawer: const AdminEventDrawerPage(),
+        backgroundColor: AppColors.background,
         appBar: AppBar(
           title: const Text('Detail Event'),
-          backgroundColor: AppTheme.surface,
-          foregroundColor: AppTheme.text,
+          backgroundColor: AppColors.background,
+          surfaceTintColor: Colors.transparent,
+          foregroundColor: AppColors.text,
           leading: IconButton(
             tooltip: 'Kembali',
             icon: const Icon(Icons.arrow_back_rounded),
@@ -233,7 +444,7 @@ class AdminEventDetailPage extends StatelessWidget {
         body: const Center(
           child: Text(
             'ID event tidak valid.',
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(color: AppColors.text),
           ),
         ),
       );
@@ -244,14 +455,15 @@ class AdminEventDetailPage extends StatelessWidget {
       fallback: 'pending',
     );
 
-    final isCancelled = event['is_cancelled'] == true;
-    final isDeleted = event['is_deleted'] == true;
+    final isCancelled = widget.event['is_cancelled'] == true;
+    final isDeleted = widget.event['is_deleted'] == true;
     final isUnavailable = isCancelled || isDeleted;
 
     final eventName = _readValue(
       ['name', 'title'],
       fallback: 'Tanpa nama',
     );
+    final category = _readValue(['category']);
     final location = _readValue(['location', 'venue']);
     final startDate = _formatDate(
       _readValue(['event_date', 'start_date']),
@@ -260,23 +472,14 @@ class AdminEventDetailPage extends StatelessWidget {
       _readValue(['end_date']),
     );
     final description = _readValue(['description']);
-    final price = formatRupiah(
-      num.tryParse(
-        _readValue(['price', 'ticket_price'], fallback: '').trim(),
-      ),
-    );
-    final availableTickets = _readValue([
-      'available_tickets',
-      'stock',
-    ]);
 
     return Scaffold(
-      backgroundColor: AppTheme.background,
-      // drawer: const AdminEventDrawerPage(),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Detail Event'),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.text,
+        backgroundColor: AppColors.background,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: AppColors.text,
         leading: IconButton(
           tooltip: 'Kembali',
           icon: const Icon(Icons.arrow_back_rounded),
@@ -289,27 +492,26 @@ class AdminEventDetailPage extends StatelessWidget {
           Text(
             eventName,
             style: const TextStyle(
-              color: Colors.white,
+              color: AppColors.text,
               fontSize: 22,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 16),
 
-          _statusCard(status),
+          _statusAndCategoryCards(status, category),
 
           if (isCancelled)
-            _info('Kondisi Event', 'Event dibatalkan'),
+            _infoCard('Kondisi Event', 'Event dibatalkan'),
 
           if (isDeleted)
-            _info('Kondisi Event', 'Event telah dihapus'),
+            _infoCard('Kondisi Event', 'Event telah dihapus'),
 
-          _info('Lokasi', location),
-          _info('Tanggal Mulai', startDate),
-          _info('Tanggal Selesai', endDate),
-          _info('Deskripsi', description),
-          _info('Harga', price),
-          _info('Tiket Tersedia', availableTickets),
+          _infoCard('Lokasi', location),
+          _dateCards(startDate, endDate),
+          _infoCard('Deskripsi', description),
+          _infoCard('Jangkauan Harga', _priceRangeText()),
+          _infoCard('Tiket Tersedia', _totalAvailableTicketsText()),
 
           const SizedBox(height: 16),
 
@@ -320,7 +522,7 @@ class AdminEventDetailPage extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (_) => AdminEventFormPage(
-                      event: event,
+                      event: widget.event,
                     ),
                   ),
                 );
@@ -336,8 +538,8 @@ class AdminEventDetailPage extends StatelessWidget {
             const SizedBox(height: 8),
 
             OutlinedButton.icon(
-              onPressed: () {
-                Navigator.push(
+              onPressed: () async {
+                await Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (_) => AdminEventTicketClassesPage(
@@ -345,6 +547,7 @@ class AdminEventDetailPage extends StatelessWidget {
                     ),
                   ),
                 );
+                _loadTicketClasses();
               },
               icon: const Icon(Icons.confirmation_number),
               label: const Text('Kelola Kelas Tiket'),
@@ -391,10 +594,7 @@ class AdminEventDetailPage extends StatelessWidget {
             const SizedBox(height: 16),
 
             TextButton.icon(
-              onPressed: () => _submitDeletion(
-                context,
-                eventId,
-              ),
+              onPressed: () => _confirmDeleteRequest(context, eventId),
               icon: const Icon(
                 Icons.delete_outline,
                 color: Colors.red,
@@ -407,85 +607,6 @@ class AdminEventDetailPage extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _DeletionRequestDialog extends StatefulWidget {
-  const _DeletionRequestDialog();
-
-  @override
-  State<_DeletionRequestDialog> createState() => _DeletionRequestDialogState();
-}
-
-class _DeletionRequestDialogState extends State<_DeletionRequestDialog> {
-  final _controller = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Ajukan Penghapusan Event?'),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Permintaan penghapusan akan dikirim kepada Super Admin '
-                'untuk ditinjau. Event tidak langsung dihapus dan '
-                'riwayat transaksi tetap dipertahankan.',
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _controller,
-                maxLines: 3,
-                maxLength: 500,
-                decoration: const InputDecoration(
-                  labelText: 'Alasan penghapusan *',
-                  hintText: 'Jelaskan alasan mengapa event ini perlu dihapus...',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  final text = value?.trim() ?? '';
-                  if (text.isEmpty) {
-                    return 'Alasan penghapusan wajib diisi.';
-                  }
-                  if (text.length < 5) {
-                    return 'Alasan minimal 5 karakter.';
-                  }
-                  return null;
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
-        ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.red,
-            foregroundColor: Colors.white,
-          ),
-          onPressed: () {
-            if (!_formKey.currentState!.validate()) return;
-            Navigator.pop(context, _controller.text.trim());
-          },
-          child: const Text('Ajukan'),
-        ),
-      ],
     );
   }
 }
