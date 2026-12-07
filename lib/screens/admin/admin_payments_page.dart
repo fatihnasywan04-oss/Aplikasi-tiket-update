@@ -54,6 +54,9 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
     final nestedEvent = _asMap(order['event']);
     if (nestedEvent['id'] != null) return _toInt(nestedEvent['id']);
 
+    final ticketClass = _asMap(order['ticket_class']);
+    if (ticketClass['event_id'] != null) return _toInt(ticketClass['event_id']);
+
     return 0;
   }
 
@@ -164,6 +167,72 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
     );
   }
 
+  String _eventTitle(Map<String, dynamic> payment) {
+    final direct = _value(
+      payment,
+      ['event_title', 'event_name', 'title'],
+      fallback: '',
+    );
+    if (direct.isNotEmpty) return direct;
+
+    final fromEvent = _nestedValue(
+      payment,
+      objectKey: 'event',
+      keys: ['title', 'name', 'event_title'],
+      fallback: '',
+    );
+    if (fromEvent.isNotEmpty) return fromEvent;
+
+    final order = _asMap(payment['order']);
+    final fromOrder = _value(
+      order,
+      ['event_title', 'event_name', 'title'],
+      fallback: '',
+    );
+    if (fromOrder.isNotEmpty) return fromOrder;
+
+    final fromOrderEvent = _nestedValue(
+      order,
+      objectKey: 'event',
+      keys: ['title', 'name', 'event_title'],
+      fallback: '',
+    );
+    if (fromOrderEvent.isNotEmpty) return fromOrderEvent;
+
+    return widget.eventTitle ?? '-';
+  }
+
+  String _customerName(Map<String, dynamic> payment) {
+    final direct = _value(
+      payment,
+      ['customer_name', 'user_name', 'username', 'name'],
+      fallback: '',
+    );
+    if (direct.isNotEmpty) return direct;
+
+    final fromUser = _nestedValue(
+      payment,
+      objectKey: 'user',
+      keys: ['name', 'username', 'full_name'],
+      fallback: '',
+    );
+    if (fromUser.isNotEmpty) return fromUser;
+
+    final order = _asMap(payment['order']);
+    final fromOrder = _value(
+      order,
+      ['customer_name', 'user_name', 'username', 'name'],
+      fallback: '',
+    );
+    if (fromOrder.isNotEmpty) return fromOrder;
+
+    return _nestedValue(
+      order,
+      objectKey: 'user',
+      keys: ['name', 'username', 'full_name'],
+    );
+  }
+
   String _paymentMethod(Map<String, dynamic> payment) {
     final method = _value(
       payment,
@@ -248,9 +317,11 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
   }
 
   String _paymentAmount(Map<String, dynamic> payment) {
+    final order = _asMap(payment['order']);
     final value = payment['amount'] ??
         payment['total'] ??
-        payment['total_amount'];
+        payment['total_amount'] ??
+        order['total_price'];
 
     return _formatRupiah(value);
   }
@@ -477,6 +548,8 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
   Widget _buildPaymentCard(Map<String, dynamic> payment) {
     final paymentId = _paymentId(payment);
     final orderId = _orderId(payment);
+    final eventTitle = _eventTitle(payment);
+    final customerName = _customerName(payment);
 
     final method = _methodLabel(
       _paymentMethod(payment),
@@ -506,6 +579,7 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   width: 46,
@@ -522,13 +596,28 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    'Pembayaran #$paymentId',
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        eventTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.text,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        'Pembayaran #$paymentId • Pesanan #$orderId',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -543,11 +632,12 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
 
             const SizedBox(height: 15),
 
-            _buildInfoRow(
-              icon: Icons.receipt_long_outlined,
-              label: 'Pesanan',
-              value: '#$orderId',
-            ),
+            if (customerName != '-')
+              _buildInfoRow(
+                icon: Icons.person_outline_rounded,
+                label: 'Pengguna',
+                value: customerName,
+              ),
 
             _buildInfoRow(
               icon: Icons.account_balance_wallet_outlined,
@@ -652,7 +742,8 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
       ),
     );
   }
-    // ============================================================
+
+  // ============================================================
   // ERROR STATE
   // ============================================================
 
@@ -724,7 +815,7 @@ class _AdminPaymentsPageState extends State<AdminPaymentsPage> {
               fontSize: 17,
             ),
           ),
-        )
+        ),
       ],
     );
   }
