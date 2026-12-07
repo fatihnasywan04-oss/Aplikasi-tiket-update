@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../api_service.dart';
-import '../../core/app_theme.dart';
+import '../../core/app_colors.dart';
 import 'admin_event_drawer_page.dart';
 
 class AdminEventPaymentsPage extends StatefulWidget {
   final int? eventId;
-    final String? eventTitle;
+  final String? eventTitle;
 
   const AdminEventPaymentsPage({
     super.key,
-    required this.eventId,
+    this.eventId,
     this.eventTitle,
   });
 
@@ -21,22 +21,113 @@ class AdminEventPaymentsPage extends StatefulWidget {
 
 class _AdminEventPaymentsPageState
     extends State<AdminEventPaymentsPage> {
-  late Future<List<Map<String, dynamic>>> _future;
+  bool _loading = true;
+  String? _error;
+
+  List<dynamic> _payments = [];
 
   @override
   void initState() {
     super.initState();
-    _future = _loadPayments();
+    _load();
   }
+
+  // ============================================================
+  // LOAD PAYMENTS
+  // ============================================================
 
   int _toInt(dynamic value) {
     if (value is int) return value;
     if (value is num) return value.toInt();
-    return int.tryParse(value?.toString() ?? '') ?? 0;
+    if (value == null) return 0;
+
+    final raw = value.toString().trim();
+    if (raw.isEmpty) return 0;
+
+    return num.tryParse(raw)?.round() ?? 0;
   }
 
-  Map<String, dynamic> _readValue(dynamic value) {
-    if (value is Map<String, dynamic>) return value;
+  int _getPaymentEventId(Map<String, dynamic> payment) {
+    final directEventId = payment['event_id'];
+    if (directEventId != null) return _toInt(directEventId);
+
+    final event = _asMap(payment['event']);
+    if (event['id'] != null) return _toInt(event['id']);
+
+    final order = _asMap(payment['order']);
+    if (order['event_id'] != null) return _toInt(order['event_id']);
+
+    final nestedEvent = _asMap(order['event']);
+    if (nestedEvent['id'] != null) return _toInt(nestedEvent['id']);
+
+    final ticketClass = _asMap(order['ticket_class']);
+    if (ticketClass['event_id'] != null) return _toInt(ticketClass['event_id']);
+
+    return 0;
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchFilteredPayments() async {
+    final payments = await ApiService.getOrganizerPayments();
+
+    if (widget.eventId == null) {
+      return payments;
+    }
+
+    return payments.where((payment) {
+      return _getPaymentEventId(payment) == widget.eventId;
+    }).toList();
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final result = await _fetchFilteredPayments();
+
+      if (!mounted) return;
+
+      setState(() {
+        _payments = result;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  void _goBack() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(
+        context,
+        '/admin-event',
+      );
+    }
+  }
+
+  // ============================================================
+  // RESPONSE HELPERS
+  // ============================================================
+
+  Map<String, dynamic> _asMap(dynamic value) {
+    if (value is Map<String, dynamic>) {
+      return value;
+    }
 
     if (value is Map) {
       return Map<String, dynamic>.from(value);
@@ -45,289 +136,426 @@ class _AdminEventPaymentsPageState
     return {};
   }
 
-  int _getEventId(Map<String, dynamic> payment) {
-    final directEventId = payment['event_id'];
+  String _value(
+    Map<String, dynamic> item,
+    List<String> keys, {
+    String fallback = '-',
+  }) {
+    for (final key in keys) {
+      final value = item[key];
 
-    if (directEventId != null) {
-      return _toInt(directEventId);
+      if (value != null && value.toString().trim().isNotEmpty) {
+        return value.toString();
+      }
     }
 
-    final event = _readValue(payment['event']);
-
-    if (event['id'] != null) {
-      return _toInt(event['id']);
-    }
-
-    final order = _readValue(payment['order']);
-
-    if (order['event_id'] != null) {
-      return _toInt(order['event_id']);
-    }
-
-    final nestedEvent = _readValue(order['event']);
-
-    if (nestedEvent['id'] != null) {
-      return _toInt(nestedEvent['id']);
-    }
-
-    final ticketClass = _readValue(order['ticket_class']);
-
-    if (ticketClass['event_id'] != null) {
-      return _toInt(ticketClass['event_id']);
-    }
-
-    return 0;
+    return fallback;
   }
 
-  Future<List<Map<String, dynamic>>> _loadPayments() async {
-    final payments = await ApiService.getOrganizerPayments();
+  String _nestedValue(
+    Map<String, dynamic> item, {
+    required String objectKey,
+    required List<String> keys,
+    String fallback = '-',
+  }) {
+    final nested = _asMap(item[objectKey]);
 
-    if (widget.eventId == null) {
-      return payments;
-    }
-
-    return payments.where((payment) {
-      return _getEventId(payment) == widget.eventId;
-    }).toList();
+    return _value(
+      nested,
+      keys,
+      fallback: fallback,
+    );
   }
 
-  Future<void> _refresh() async {
-    final future = _loadPayments();
-
-    setState(() {
-      _future = future;
-    });
-
-    try {
-      await future;
-    } catch (e) {
-      debugPrint('Refresh payments error: $e');
-    }
+  String _paymentId(Map<String, dynamic> payment) {
+    return _value(
+      payment,
+      ['id', 'payment_id'],
+    );
   }
 
-  String _formatCurrency(dynamic value) {
-    final amount = _toInt(value);
-
-    final formatted = amount.toString().replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (match) => '${match[1]}.',
+  String _orderId(Map<String, dynamic> payment) {
+    final direct = _value(
+      payment,
+      ['order_id'],
+      fallback: '',
     );
 
-    return 'Rp $formatted';
+    if (direct.isNotEmpty) return direct;
+
+    return _nestedValue(
+      payment,
+      objectKey: 'order',
+      keys: ['id', 'order_id'],
+    );
   }
 
-  String _formatDate(dynamic value) {
-    if (value == null) return '-';
+  String _eventTitle(Map<String, dynamic> payment) {
+    final direct = _value(
+      payment,
+      ['event_title', 'event_name', 'title'],
+      fallback: '',
+    );
+    if (direct.isNotEmpty) return direct;
 
-    try {
-      final date = DateTime.parse(value.toString()).toLocal();
+    final fromEvent = _nestedValue(
+      payment,
+      objectKey: 'event',
+      keys: ['title', 'name', 'event_title'],
+      fallback: '',
+    );
+    if (fromEvent.isNotEmpty) return fromEvent;
 
-      final day = date.day.toString().padLeft(2, '0');
-      final month = date.month.toString().padLeft(2, '0');
-      final year = date.year.toString();
+    final order = _asMap(payment['order']);
+    final fromOrder = _value(
+      order,
+      ['event_title', 'event_name', 'title'],
+      fallback: '',
+    );
+    if (fromOrder.isNotEmpty) return fromOrder;
 
-      final hour = date.hour.toString().padLeft(2, '0');
-      final minute = date.minute.toString().padLeft(2, '0');
+    final fromOrderEvent = _nestedValue(
+      order,
+      objectKey: 'event',
+      keys: ['title', 'name', 'event_title'],
+      fallback: '',
+    );
+    if (fromOrderEvent.isNotEmpty) return fromOrderEvent;
 
-      return '$day/$month/$year $hour:$minute';
-    } catch (_) {
-      return value.toString();
-    }
+    return widget.eventTitle ?? '-';
   }
 
-  String _paymentStatus(Map<String, dynamic> payment) {
-    return (payment['payment_status'] ??
-            payment['status'] ??
-            'pending')
-        .toString()
-        .toLowerCase();
-  }
+  String _customerName(Map<String, dynamic> payment) {
+    final direct = _value(
+      payment,
+      ['customer_name', 'user_name', 'username', 'name'],
+      fallback: '',
+    );
+    if (direct.isNotEmpty) return direct;
 
-  String _statusLabel(String status) {
-    switch (status) {
-      case 'success':
-      case 'paid':
-        return 'Berhasil';
-      case 'pending':
-        return 'Menunggu';
-      case 'failed':
-        return 'Gagal';
-      case 'cancelled':
-      case 'canceled':
-        return 'Dibatalkan';
-      default:
-        return status.toUpperCase();
-    }
-  }
+    final fromUser = _nestedValue(
+      payment,
+      objectKey: 'user',
+      keys: ['name', 'username', 'full_name'],
+      fallback: '',
+    );
+    if (fromUser.isNotEmpty) return fromUser;
 
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'success':
-      case 'paid':
-        return Colors.green;
-      case 'pending':
-        return Colors.orange;
-      case 'failed':
-      case 'cancelled':
-      case 'canceled':
-        return Colors.redAccent;
-      default:
-        return Colors.blueGrey;
-    }
+    final order = _asMap(payment['order']);
+    final fromOrder = _value(
+      order,
+      ['customer_name', 'user_name', 'username', 'name'],
+      fallback: '',
+    );
+    if (fromOrder.isNotEmpty) return fromOrder;
+
+    return _nestedValue(
+      order,
+      objectKey: 'user',
+      keys: ['name', 'username', 'full_name'],
+    );
   }
 
   String _paymentMethod(Map<String, dynamic> payment) {
-    final method = payment['payment_method'] ??
-        payment['payment_provider'] ??
-        payment['method'];
+    final method = _value(
+      payment,
+      ['method', 'payment_method', 'method_name'],
+      fallback: '',
+    );
 
-    if (method == null || method.toString().isEmpty) {
+    if (method.isNotEmpty) return method;
+
+    return _nestedValue(
+      payment,
+      objectKey: 'payment',
+      keys: ['method', 'payment_method'],
+    );
+  }
+
+  String _paymentStatus(Map<String, dynamic> payment) {
+    return _value(
+      payment,
+      ['status', 'payment_status'],
+      fallback: 'unknown',
+    ).toLowerCase().trim();
+  }
+
+  String _transactionId(Map<String, dynamic> payment) {
+    return _value(
+      payment,
+      ['transaction_id', 'reference_id', 'reference'],
+    );
+  }
+
+  String _paymentProvider(Map<String, dynamic> payment) {
+    return _value(
+      payment,
+      ['payment_provider', 'provider', 'gateway'],
+    );
+  }
+
+  String _createdAt(Map<String, dynamic> payment) {
+    return _value(
+      payment,
+      ['created_at', 'payment_date', 'created'],
+      fallback: '',
+    );
+  }
+
+  String _paidAt(Map<String, dynamic> payment) {
+    return _value(
+      payment,
+      ['paid_at', 'confirmed_at', 'settled_at'],
+      fallback: '',
+    );
+  }
+
+  // ============================================================
+  // CURRENCY FORMAT
+  // ============================================================
+
+  String _formatRupiah(dynamic value) {
+    if (value == null) return '0';
+
+    final number = num.tryParse(
+      value.toString().replaceAll(',', '.'),
+    );
+
+    if (number == null) {
+      return value.toString();
+    }
+
+    final digits = number.round().toString();
+    final buffer = StringBuffer();
+
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) {
+        buffer.write('.');
+      }
+
+      buffer.write(digits[i]);
+    }
+
+    return buffer.toString();
+  }
+
+  String _paymentAmount(Map<String, dynamic> payment) {
+    final order = _asMap(payment['order']);
+    final value = payment['amount'] ??
+        payment['total'] ??
+        payment['total_amount'] ??
+        order['total_price'];
+
+    return _formatRupiah(value);
+  }
+
+  // ============================================================
+  // DATE FORMAT
+  // ============================================================
+
+  String _formatDate(String value) {
+    if (value.trim().isEmpty || value == '-') {
       return '-';
     }
 
-    return method.toString().replaceAll('_', ' ').toUpperCase();
+    final date = DateTime.tryParse(value);
+
+    if (date == null) return value;
+
+    final localDate = date.toLocal();
+
+    final day = localDate.day.toString().padLeft(2, '0');
+    final month = localDate.month.toString().padLeft(2, '0');
+    final year = localDate.year.toString();
+
+    final hour = localDate.hour.toString().padLeft(2, '0');
+    final minute = localDate.minute.toString().padLeft(2, '0');
+
+    return '$day/$month/$year $hour:$minute';
   }
 
-  Widget _buildPaymentCard(Map<String, dynamic> payment) {
-    final paymentId =
-        payment['id'] ?? payment['payment_id'] ?? '-';
+  // ============================================================
+  // PAYMENT METHOD LABEL
+  // ============================================================
 
-    final order = _readValue(payment['order']);
+  String _methodLabel(String method) {
+    switch (method.toLowerCase().trim()) {
+      case 'transfer_bank':
+      case 'bank_transfer':
+      case 'transfer':
+        return 'Transfer Bank';
 
-    final orderId = payment['order_id'] ??
-        order['id'] ??
-        '-';
+      case 'e_wallet':
+      case 'ewallet':
+      case 'e-wallet':
+        return 'E-Wallet';
 
-    final amount = payment['amount'] ??
-        payment['total_amount'] ??
-        order['total_price'] ??
-        0;
+      case 'qris':
+        return 'QRIS';
 
-    final status = _paymentStatus(payment);
+      default:
+        if (method == '-') return '-';
 
-    final createdAt = payment['created_at'] ??
-        payment['paid_at'] ??
-        payment['payment_date'];
+        return method
+            .replaceAll('_', ' ')
+            .replaceAll('-', ' ')
+            .split(' ')
+            .map(
+              (word) => word.isEmpty
+                  ? word
+                  : '${word[0].toUpperCase()}${word.substring(1)}',
+            )
+            .join(' ');
+    }
+  }
 
-    final method = _paymentMethod(payment);
+  // ============================================================
+  // STATUS
+  // ============================================================
+
+  Color _statusColor(String status) {
+    final normalized = status.toLowerCase().trim();
+
+    if ([
+      'paid',
+      'success',
+      'successful',
+      'completed',
+      'confirmed',
+      'berhasil',
+      'lunas',
+    ].contains(normalized)) {
+      return AppColors.success;
+    }
+
+    if ([
+      'pending',
+      'waiting',
+      'waiting_payment',
+      'menunggu',
+      'belum_bayar',
+    ].contains(normalized)) {
+      return AppColors.warning;
+    }
+
+    if ([
+      'failed',
+      'expired',
+      'cancelled',
+      'canceled',
+      'rejected',
+      'gagal',
+      'dibatalkan',
+    ].contains(normalized)) {
+      return AppColors.error;
+    }
+
+    return AppColors.textMuted;
+  }
+
+  String _statusLabel(String status) {
+    switch (status.toLowerCase().trim()) {
+      case 'paid':
+      case 'success':
+      case 'successful':
+        return 'BERHASIL';
+
+      case 'completed':
+        return 'SELESAI';
+
+      case 'confirmed':
+        return 'DIKONFIRMASI';
+
+      case 'pending':
+        return 'MENUNGGU';
+
+      case 'waiting':
+      case 'waiting_payment':
+        return 'MENUNGGU PEMBAYARAN';
+
+      case 'failed':
+        return 'GAGAL';
+
+      case 'expired':
+        return 'KEDALUWARSA';
+
+      case 'cancelled':
+      case 'canceled':
+        return 'DIBATALKAN';
+
+      case 'rejected':
+        return 'DITOLAK';
+
+      default:
+        return status.replaceAll('_', ' ').toUpperCase();
+    }
+  }
+
+  Widget _buildStatusChip(String status) {
     final color = _statusColor(status);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 7,
+      ),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(17),
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(30),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
+          color: color.withValues(alpha: 0.35),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Pembayaran #$paymentId',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _statusLabel(status),
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 15),
-
-          _buildInfoRow(
-            Icons.receipt_long_outlined,
-            'ID Pesanan',
-            '#$orderId',
-          ),
-
-          _buildInfoRow(
-            Icons.payments_outlined,
-            'Jumlah Pembayaran',
-            _formatCurrency(amount),
-          ),
-
-          _buildInfoRow(
-            Icons.account_balance_wallet_outlined,
-            'Metode Pembayaran',
-            method,
-          ),
-
-          _buildInfoRow(
-            Icons.calendar_today_outlined,
-            'Tanggal Pembayaran',
-            _formatDate(createdAt),
-          ),
-
-          if (payment['transaction_id'] != null)
-            _buildInfoRow(
-              Icons.tag,
-              'ID Transaksi',
-              payment['transaction_id'].toString(),
-            ),
-        ],
+      child: Text(
+        _statusLabel(status),
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.3,
+        ),
       ),
     );
   }
 
-  Widget _buildInfoRow(
-    IconData icon,
-    String label,
-    String value,
-  ) {
+  // ============================================================
+  // INFO ROW
+  // ============================================================
+
+  Widget _buildInfoRow({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.only(bottom: 9),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             icon,
             size: 17,
-            color: Colors.white54,
+            color: AppColors.textMuted,
           ),
-          const SizedBox(width: 10),
-          Expanded(
+          const SizedBox(width: 9),
+          SizedBox(
+            width: 105,
             child: Text(
               label,
               style: const TextStyle(
-                color: Colors.white60,
+                color: AppColors.textMuted,
                 fontSize: 12,
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Flexible(
+          Expanded(
             child: Text(
               value,
-              textAlign: TextAlign.end,
               style: const TextStyle(
-                color: Colors.white,
+                color: AppColors.text,
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -336,22 +564,278 @@ class _AdminEventPaymentsPageState
     );
   }
 
-  Widget _buildEmpty() {
+  // ============================================================
+  // PAYMENT CARD
+  // ============================================================
+
+  Widget _buildPaymentCard(Map<String, dynamic> payment) {
+    final paymentId = _paymentId(payment);
+    final orderId = _orderId(payment);
+    final eventTitle = _eventTitle(payment);
+    final customerName = _customerName(payment);
+
+    final method = _methodLabel(
+      _paymentMethod(payment),
+    );
+
+    final amount = _paymentAmount(payment);
+    final status = _paymentStatus(payment);
+
+    final transactionId = _transactionId(payment);
+    final provider = _paymentProvider(payment);
+
+    final createdAt = _createdAt(payment);
+    final paidAt = _paidAt(payment);
+
+    return Card(
+      elevation: 0,
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: AppColors.gold.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryPale,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.payments_outlined,
+                    color: AppColors.gold,
+                    size: 23,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        eventTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.text,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        'Pembayaran #$paymentId • Pesanan #$orderId',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 18),
+
+            Divider(
+              height: 1,
+              color: AppColors.border.withValues(alpha: 0.8),
+            ),
+
+            const SizedBox(height: 15),
+
+            if (customerName != '-')
+              _buildInfoRow(
+                icon: Icons.person_outline_rounded,
+                label: 'Pengguna',
+                value: customerName,
+              ),
+
+            _buildInfoRow(
+              icon: Icons.account_balance_wallet_outlined,
+              label: 'Metode',
+              value: method,
+            ),
+
+            if (provider != '-')
+              _buildInfoRow(
+                icon: Icons.business_outlined,
+                label: 'Provider',
+                value: provider,
+              ),
+
+            if (transactionId != '-')
+              _buildInfoRow(
+                icon: Icons.tag_outlined,
+                label: 'ID Transaksi',
+                value: transactionId,
+              ),
+
+            if (createdAt.isNotEmpty)
+              _buildInfoRow(
+                icon: Icons.calendar_today_outlined,
+                label: 'Dibuat',
+                value: _formatDate(createdAt),
+              ),
+
+            if (paidAt.isNotEmpty)
+              _buildInfoRow(
+                icon: Icons.check_circle_outline,
+                label: 'Dibayar',
+                value: _formatDate(paidAt),
+              ),
+
+            const SizedBox(height: 5),
+
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceDark,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.payments_rounded,
+                    color: AppColors.gold,
+                    size: 19,
+                  ),
+                  const SizedBox(width: 9),
+                  const Expanded(
+                    child: Text(
+                      'Jumlah Pembayaran',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      'Rp $amount',
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        color: AppColors.gold,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            Row(
+              children: [
+                const Icon(
+                  Icons.info_outline_rounded,
+                  color: AppColors.textMuted,
+                  size: 17,
+                ),
+                const SizedBox(width: 7),
+                const Expanded(
+                  child: Text(
+                    'Status Pembayaran',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: _buildStatusChip(status),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // ERROR STATE
+  // ============================================================
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_outlined,
+              size: 52,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Gagal memuat pembayaran',
+              style: TextStyle(
+                color: AppColors.text,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _error ?? 'Terjadi kesalahan.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Coba Lagi'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // EMPTY STATE
+  // ============================================================
+
+  Widget _buildEmptyState() {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      children: const [
-        SizedBox(height: 130),
-        Icon(
+      children: [
+        const SizedBox(height: 110),
+        const Icon(
           Icons.payments_outlined,
-          color: Colors.white38,
           size: 65,
+          color: AppColors.textMuted,
         ),
-        SizedBox(height: 16),
+        const SizedBox(height: 16),
         Center(
           child: Text(
-            'Belum ada pembayaran untuk event ini.',
-            style: TextStyle(
-              color: Colors.white70,
+            widget.eventId != null
+                ? 'Belum ada pembayaran untuk event ini.'
+                : 'Belum ada pembayaran',
+            style: const TextStyle(
+              color: AppColors.text,
+              fontWeight: FontWeight.bold,
+              fontSize: 17,
             ),
           ),
         ),
@@ -359,132 +843,99 @@ class _AdminEventPaymentsPageState
     );
   }
 
+  // ============================================================
+  // BUILD
+  // ============================================================
+
   @override
   Widget build(BuildContext context) {
-    final isFilteredByEvent = widget.eventId != null;
+    final isFiltered = widget.eventId != null;
+
     return Scaffold(
-      backgroundColor: AppTheme.background,
-      drawer: isFilteredByEvent ? null : const AdminEventDrawerPage(),      
+      backgroundColor: AppColors.background,
+
       appBar: AppBar(
-        backgroundColor: AppTheme.background,
         title: Text(
-          isFilteredByEvent ? 'Pembayaran${widget.eventTitle != null ? ' • ${widget.eventTitle}' : ' Event'}'
+          isFiltered
+              ? 'Pembayaran${widget.eventTitle != null ? ' • ${widget.eventTitle}' : ' Event'}'
               : 'Data Pembayaran',
-          style: TextStyle(
+          style: const TextStyle(
             fontWeight: FontWeight.bold,
+            color: AppColors.text,
           ),
         ),
-        leading: isFilteredByEvent
+        backgroundColor: AppColors.background,
+        foregroundColor: AppColors.text,
+        surfaceTintColor: Colors.transparent,
+        leading: isFiltered
             ? IconButton(
                 tooltip: 'Kembali',
                 icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () {
-                  if (Navigator.canPop(context)) {
-                    Navigator.pop(context);
-                  } else {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      '/admin-event',
-                    );
-                  }
-                },
+                onPressed: _goBack,
               )
             : Builder(
-                builder: (context) {
-                  return IconButton(
-                    tooltip: 'Buka menu',
-                    icon: const Icon(Icons.menu_rounded),
-                    onPressed: () {
-                      Scaffold.of(context).openDrawer();
-                    },
-                  );
-                },
+                builder: (context) => IconButton(
+                  tooltip: 'Buka menu',
+                  icon: const Icon(Icons.menu_rounded),
+                  onPressed: () {
+                    Scaffold.of(context).openDrawer();
+                  },
+                ),
               ),
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
-            icon: const Icon(Icons.refresh),
-            onPressed: _refresh,
+            onPressed: _loading ? null : _load,
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: AppColors.gold,
+            ),
           ),
         ],
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      color: Colors.redAccent,
-                      size: 45,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Gagal memuat data pembayaran.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      snapshot.error.toString(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _refresh,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Coba Lagi'),
-                    ),
-                  ],
-                ),
+      drawer: isFiltered ? null : const AdminEventDrawerPage(),
+
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: AppColors.gold,
               ),
-            );
-          }
+            )
+          : _error != null
+              ? _buildErrorState()
+              : _payments.isEmpty
+                  ? RefreshIndicator(
+                      onRefresh: _load,
+                      color: AppColors.gold,
+                      backgroundColor: AppColors.surface,
+                      child: _buildEmptyState(),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      color: AppColors.gold,
+                      backgroundColor: AppColors.surface,
+                      child: ListView.separated(
+                        physics:
+                            const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(
+                          16,
+                          16,
+                          16,
+                          24,
+                        ),
+                        itemCount: _payments.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final payment = _asMap(
+                            _payments[index],
+                          );
 
-          final payments = snapshot.data ?? [];
-
-          if (payments.isEmpty) {
-            return _buildEmpty();
-          }
-
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(18),
-              children: [
-                Text(
-                  'Total ${payments.length} pembayaran',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 15),
-                ...payments.map(_buildPaymentCard),
-              ],
-            ),
-          );
-        },
-      ),
+                          return _buildPaymentCard(payment);
+                        },
+                      ),
+                    ),
     );
   }
 }
