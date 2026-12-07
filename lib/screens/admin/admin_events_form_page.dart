@@ -280,51 +280,6 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
     return num.tryParse(value?.toString() ?? '') ?? 0;
   }
 
-  String _formatRupiah(num amount) {
-    final digits = amount.round().toString();
-    final buffer = StringBuffer();
-
-    for (var i = 0; i < digits.length; i++) {
-      if (i > 0 && (digits.length - i) % 3 == 0) {
-        buffer.write('.');
-      }
-      buffer.write(digits[i]);
-    }
-
-    return 'Rp $buffer';
-  }
-
-  String _ticketPriceRange() {
-    final prices = <num>[];
-
-    for (final ticket in _ticketClasses) {
-      final price = num.tryParse(ticket.priceController.text.trim());
-
-      if (price != null && price >= 0) {
-        prices.add(price);
-      }
-    }
-
-    if (prices.isEmpty) {
-      if (_isEditing) {
-        final fallback = _toNumFallback(widget.event);
-        if (fallback > 0) {
-          return 'Mulai dari ${_formatRupiah(fallback)}';
-        }
-      }
-      return 'Masukkan harga kelas tiket';
-    }
-
-    prices.sort();
-
-    if (prices.first == prices.last) {
-      return 'Mulai dari ${_formatRupiah(prices.first)}';
-    }
-
-    return 'Mulai dari ${_formatRupiah(prices.first)} - '
-        '${_formatRupiah(prices.last)}';
-  }
-
   DateTime _combineDateAndTime(DateTime date, TimeOfDay time) {
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
@@ -944,56 +899,6 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
     );
   }
 
-  Widget _buildPriceRangeCard() {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.primaryPale,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(
-                Icons.confirmation_number_outlined,
-                color: AppColors.gold,
-                size: 20,
-              ),
-              SizedBox(width: 8),
-              Text(
-                'Jangkauan Harga',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.text,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _ticketPriceRange(),
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.gold,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Dihitung otomatis dari harga kelas tiket termurah '
-            'hingga termahal.',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildTicketClassFields(int index) {
     final ticket = _ticketClasses[index];
     final bool isEditing = _isEditing;
@@ -1062,7 +967,6 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              onChanged: (_) => setState(() {}),
               style: TextStyle(
                 color: isEditing ? AppColors.textSecondary : AppColors.text,
               ),
@@ -1198,7 +1102,6 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
                     ),
                     _buildPosterPicker(),
 
-                    _buildPriceRangeCard(),
                     const SizedBox(height: 4),
                     const Align(
                       alignment: Alignment.centerLeft,
@@ -1264,7 +1167,7 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
                     _buildDateTimePicker(
                       title: 'Tanggal dan waktu mulai event * (WIB)',
                       dateLabel: _dateLabel(_selectedDate),
-                        timeLabel: _timeLabel(_selectedTime),
+                      timeLabel: _timeLabel(_selectedTime),
                       onPickDate: _pickStartDate,
                       onPickTime: _pickStartTime,
                     ),
@@ -1272,7 +1175,7 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
                     _buildDateTimePicker(
                       title: 'Tanggal dan waktu selesai event * (WIB)',
                       dateLabel: _dateLabel(_selectedEndDate),
-                        timeLabel: _timeLabel(_selectedEndTime),
+                      timeLabel: _timeLabel(_selectedEndTime),
                       onPickDate: _pickEndDate,
                       onPickTime: _pickEndTime,
                     ),
