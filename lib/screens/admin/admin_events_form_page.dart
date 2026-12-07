@@ -1119,7 +1119,7 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         _isEditing
-                            ? 'Informasi kelas tiket bersifat tetap setelah event dipublikasikan.'
+                            ? 'Ingin menambah atau mengubah kelas tiket? Gunakan tombol Kelola Kelas Tiket di halaman Detail Event.'
                             : 'Catatan: Stok event dihitung dari total stok kelas tiket.',
                         style: const TextStyle(
                           color: AppColors.textMuted,
