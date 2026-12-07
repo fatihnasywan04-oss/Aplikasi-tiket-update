@@ -8,13 +8,59 @@ import 'admin_events_ticket_classes_page.dart';
 import '../admin/admin_orders_page.dart';
 import '../admin/admin_payments_page.dart';
 
-class AdminEventsDetailPage extends StatelessWidget {
+class AdminEventsDetailPage extends StatefulWidget {
   final Map<String, dynamic> event;
 
   const AdminEventsDetailPage({
     super.key,
     required this.event,
   });
+
+  @override
+  State<AdminEventsDetailPage> createState() => _AdminEventsDetailPageState();
+}
+
+class _AdminEventsDetailPageState extends State<AdminEventsDetailPage> {
+  List<Map<String, dynamic>> _ticketClasses = [];
+  bool _loadingTicketClasses = true;
+
+  int? get _eventId => int.tryParse(
+        _readValue(['id', 'event_id'], fallback: ''),
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    final embedded = widget.event['ticket_classes'];
+    if (embedded is List && embedded.isNotEmpty) {
+      _ticketClasses = embedded
+          .whereType()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      _loadingTicketClasses = false;
+    }
+    _loadTicketClasses();
+  }
+
+  Future<void> _loadTicketClasses() async {
+    final id = _eventId;
+    if (id == null || id <= 0) {
+      if (mounted) setState(() => _loadingTicketClasses = false);
+      return;
+    }
+
+    try {
+      final fetched = await ApiService.getTicketClasses(id);
+      if (!mounted) return;
+      setState(() {
+        _ticketClasses = fetched;
+        _loadingTicketClasses = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingTicketClasses = false);
+    }
+  }
 
   // ============================================================
   // HELPERS
@@ -25,7 +71,7 @@ class AdminEventsDetailPage extends StatelessWidget {
     String fallback = '-',
   }) {
     for (final key in keys) {
-      final value = event[key];
+      final value = widget.event[key];
       if (value != null && value.toString().trim().isNotEmpty) {
         return value.toString();
       }
@@ -41,23 +87,9 @@ class AdminEventsDetailPage extends StatelessWidget {
 
     final date = parsed.toLocal();
 
-    const months = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-
-    return '${date.day.toString().padLeft(2, '0')} '
-        '${months[date.month - 1]} ${date.year}, '
+    return '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/'
+        '${date.year} '
         '${date.hour.toString().padLeft(2, '0')}:'
         '${date.minute.toString().padLeft(2, '0')}';
   }
@@ -86,6 +118,62 @@ class AdminEventsDetailPage extends StatelessWidget {
       default:
         return Colors.grey;
     }
+  }
+
+  String _priceRangeText() {
+    if (_loadingTicketClasses && _ticketClasses.isEmpty) {
+      return 'Memuat...';
+    }
+
+    final prices = <num>[];
+    for (final item in _ticketClasses) {
+      final raw = item['price'];
+      final parsed = raw is num ? raw : num.tryParse(raw?.toString() ?? '');
+      if (parsed != null && parsed.isFinite && parsed >= 0) {
+        prices.add(parsed);
+      }
+    }
+
+    if (prices.isEmpty) {
+      final fallback = num.tryParse(
+        _readValue(['price', 'ticket_price'], fallback: '').trim(),
+      );
+      if (fallback == null) return '-';
+      return fallback == 0 ? 'Gratis' : formatRupiah(fallback);
+    }
+
+    prices.sort();
+    final minPrice = prices.first;
+    final maxPrice = prices.last;
+
+    String label(num amount) => amount == 0 ? 'Gratis' : formatRupiah(amount);
+
+    if (minPrice == maxPrice) {
+      return label(minPrice);
+    }
+
+    return '${label(minPrice)} - ${label(maxPrice)}';
+  }
+
+  String _totalAvailableTicketsText() {
+    if (_loadingTicketClasses && _ticketClasses.isEmpty) {
+      return 'Memuat...';
+    }
+
+    if (_ticketClasses.isEmpty) {
+      return _readValue(['available_tickets', 'stock']);
+    }
+
+    int total = 0;
+    for (final item in _ticketClasses) {
+      final raw = item['available_tickets'] ?? item['stock'];
+      final stock = raw is int
+          ? raw
+          : (raw is num ? raw.toInt() : int.tryParse(raw?.toString() ?? '') ?? 0);
+      total += stock;
+    }
+
+    return '$total tiket (${_ticketClasses.length} kelas tiket)';
   }
 
   // ============================================================
@@ -125,6 +213,56 @@ class AdminEventsDetailPage extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _statusAndCategoryCards(String status, String category) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 300) {
+          return Column(
+            children: [
+              _statusCard(status),
+              _infoCard('Kategori', category),
+            ],
+          );
+        }
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _statusCard(status)),
+              const SizedBox(width: 8),
+              Expanded(child: _infoCard('Kategori', category)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _dateCards(String startDate, String endDate) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 300) {
+          return Column(
+            children: [
+              _infoCard('Tanggal Mulai', startDate),
+              _infoCard('Tanggal Selesai', endDate),
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _infoCard('Tanggal Mulai', startDate)),
+            const SizedBox(width: 8),
+            Expanded(child: _infoCard('Tanggal Selesai', endDate)),
+          ],
+        );
+      },
     );
   }
 
@@ -266,9 +404,7 @@ class AdminEventsDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final eventId = int.tryParse(
-      _readValue(['id', 'event_id'], fallback: ''),
-    );
+    final eventId = _eventId;
 
     if (eventId == null) {
       return Scaffold(
@@ -298,14 +434,15 @@ class AdminEventsDetailPage extends StatelessWidget {
       fallback: 'pending',
     );
 
-    final isCancelled = event['is_cancelled'] == true;
-    final isDeleted = event['is_deleted'] == true;
+    final isCancelled = widget.event['is_cancelled'] == true;
+    final isDeleted = widget.event['is_deleted'] == true;
     final isUnavailable = isCancelled || isDeleted;
 
     final eventName = _readValue(
       ['name', 'title'],
       fallback: 'Tanpa nama',
     );
+    final category = _readValue(['category']);
     final location = _readValue(['location', 'venue']);
     final startDate = _formatDate(
       _readValue(['event_date', 'start_date']),
@@ -314,15 +451,6 @@ class AdminEventsDetailPage extends StatelessWidget {
       _readValue(['end_date']),
     );
     final description = _readValue(['description']);
-    final price = formatRupiah(
-      num.tryParse(
-        _readValue(['price', 'ticket_price'], fallback: '').trim(),
-      ),
-    );
-    final availableTickets = _readValue([
-      'available_tickets',
-      'stock',
-    ]);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -331,11 +459,6 @@ class AdminEventsDetailPage extends StatelessWidget {
         backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,
         foregroundColor: AppColors.text,
-        titleTextStyle: const TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 18,
-          color: AppColors.text,
-        ),
         leading: IconButton(
           tooltip: 'Kembali',
           icon: const Icon(Icons.arrow_back_rounded),
@@ -355,7 +478,7 @@ class AdminEventsDetailPage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          _statusCard(status),
+          _statusAndCategoryCards(status, category),
 
           if (isCancelled)
             _infoCard('Kondisi Event', 'Event dibatalkan'),
@@ -364,13 +487,12 @@ class AdminEventsDetailPage extends StatelessWidget {
             _infoCard('Kondisi Event', 'Event telah dihapus'),
 
           _infoCard('Lokasi', location),
-          _infoCard('Tanggal Mulai', startDate),
-          _infoCard('Tanggal Selesai', endDate),
+          _dateCards(startDate, endDate),
           _infoCard('Deskripsi', description),
-          _infoCard('Harga', price),
-          _infoCard('Tiket Tersedia', availableTickets),
+          _infoCard('Jangkauan Harga', _priceRangeText()),
+          _infoCard('Tiket Tersedia', _totalAvailableTicketsText()),
 
-const SizedBox(height: 16),
+          const SizedBox(height: 16),
 
           if (!isUnavailable) ...[
             ElevatedButton.icon(
@@ -379,7 +501,7 @@ const SizedBox(height: 16),
                   context,
                   MaterialPageRoute(
                     builder: (_) => AdminEventsFormPage(
-                      event: event,
+                      event: widget.event,
                     ),
                   ),
                 );
@@ -395,8 +517,8 @@ const SizedBox(height: 16),
             const SizedBox(height: 8),
 
             OutlinedButton.icon(
-              onPressed: () {
-                Navigator.push(
+              onPressed: () async {
+                await Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (_) => AdminEventsTicketClassesPage(
@@ -404,6 +526,7 @@ const SizedBox(height: 16),
                     ),
                   ),
                 );
+                _loadTicketClasses();
               },
               icon: const Icon(Icons.confirmation_number),
               label: const Text('Kelola Kelas Tiket'),
