@@ -1,9 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:video_player/video_player.dart';
 
 import 'api_service.dart';
 import 'screens/admin/admin_dashboard_page.dart';
@@ -19,136 +18,71 @@ class VideoIntroPage extends StatefulWidget {
   State<VideoIntroPage> createState() => _VideoIntroPageState();
 }
 
-class _VideoIntroPageState extends State<VideoIntroPage> {
-  VideoPlayerController? _controller;
+class _VideoIntroPageState extends State<VideoIntroPage>
+    with TickerProviderStateMixin {
+  late final AnimationController _petalController;
+  late final AnimationController _entryController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<double> _scaleAnimation;
 
-  Timer? _initializationTimer;
+  late final List<_SakuraPetal> _petals;
 
-  bool _initialized = false;
-  bool _initializationFailed = false;
   bool _navigated = false;
   bool _openingApp = false;
+  String _statusText = 'Menghubungkan ke server...';
 
   @override
   void initState() {
     super.initState();
 
-    // Jika di Web, bypass video player dan langsung buka aplikasi
-    if (kIsWeb) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _openApp();
-      });
-      return;
-    }
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.immersiveSticky,
+    // 1. Animasi masuk (fade & scale) untuk logo dan teks
+    _entryController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
     );
 
-    _controller = VideoPlayerController.asset(
-      'assets/videos/loading.mp4',
+    _fadeAnimation = CurvedAnimation(
+      parent: _entryController,
+      curve: Curves.easeOut,
     );
 
-    _initializationTimer = Timer(
-      const Duration(seconds: 10),
-      () {
-        if (!mounted || _initialized || _navigated) return;
-
-        setState(() {
-          _initializationFailed = true;
-        });
-      },
+    _scaleAnimation = Tween<double>(begin: 0.92, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _entryController,
+        curve: Curves.easeOutBack,
+      ),
     );
 
-    _initializeVideo();
-  }
+    // 2. Animasi loop untuk partikel kelopak sakura
+    _petalController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 10),
+    )..repeat();
 
-  Future<void> _initializeVideo() async {
-    final controller = _controller;
-    if (controller == null) return;
+    final random = math.Random(42);
+    _petals = List.generate(22, (_) => _SakuraPetal.random(random));
 
-    try {
-      await controller.initialize().timeout(
-        const Duration(seconds: 10),
-      );
+    _entryController.forward();
 
-      if (!mounted || _navigated) return;
-
-      _initializationTimer?.cancel();
-
-      controller.addListener(_checkVideoCompletion);
-
-      setState(() {
-        _initialized = true;
-        _initializationFailed = false;
-      });
-
-      await controller.play();
-    } catch (error, stackTrace) {
-      debugPrint('[VideoIntro] Gagal memuat video: $error');
-      debugPrintStack(stackTrace: stackTrace);
-
-      if (!mounted || _navigated) return;
-
-      _initializationTimer?.cancel();
-
-      setState(() {
-        _initializationFailed = true;
-      });
-    }
-  }
-
-  void _checkVideoCompletion() {
-    final controller = _controller;
-    if (_navigated || controller == null || !controller.value.isInitialized) {
-      return;
-    }
-
-    final value = controller.value;
-
-    if (value.hasError) {
-      debugPrint(
-        '[VideoIntro] Error video: ${value.errorDescription}',
-      );
-
-      _showVideoError();
-      return;
-    }
-
-    if (value.duration > Duration.zero &&
-        value.position >= value.duration &&
-        !value.isPlaying) {
-      _openApp();
-    }
-  }
-
-  void _showVideoError() {
-    if (!mounted || _initializationFailed || _navigated) {
-      return;
-    }
-
-    setState(() {
-      _initializationFailed = true;
+    // Jalankan pengecekan sesi setelah frame pertama dirender
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startAppFlow();
     });
+  }
+
+  Future<void> _startAppFlow() async {
+    // Beri jeda minimal agar animasi intro terlihat mulus dan tidak sekadar berkedip
+    await Future<void>.delayed(const Duration(milliseconds: 1400));
+    if (!mounted || _navigated) return;
+
+    await _openApp();
   }
 
   Future<void> _openApp() async {
     if (_navigated || _openingApp || !mounted) return;
-
     _openingApp = true;
-    _initializationTimer?.cancel();
-
-    _controller?.removeListener(_checkVideoCompletion);
-
-    try {
-      await _controller?.pause();
-    } catch (error) {
-      debugPrint(
-        '[VideoIntro] Gagal menghentikan video: $error',
-      );
-    }
-
-    if (!mounted || _navigated) return;
 
     try {
       final loggedIn = await ApiService.isLoggedIn().timeout(
@@ -162,6 +96,12 @@ class _VideoIntroPageState extends State<VideoIntroPage> {
         return;
       }
 
+      if (mounted) {
+        setState(() {
+          _statusText = 'Memuat profil akun...';
+        });
+      }
+
       final user = await ApiService.getMe().timeout(
         const Duration(seconds: 20),
       );
@@ -169,49 +109,34 @@ class _VideoIntroPageState extends State<VideoIntroPage> {
       if (!mounted || _navigated) return;
 
       final role = user['role']?.toString().trim().toLowerCase();
-
-      debugPrint('[VideoIntro] Role akun: $role');
+      debugPrint('[NativeIntro] Role akun: $role');
 
       switch (role) {
         case 'admin':
           _navigateTo(const AdminDashboardPage());
           break;
-
         case 'admin_event':
           _navigateTo(const AdminEventDashboardPage());
           break;
-
         case 'user':
           _navigateTo(const UserShell());
           break;
-
         default:
-          await ApiService.logout().timeout(
-            const Duration(seconds: 5),
-          );
-
+          await ApiService.logout().timeout(const Duration(seconds: 5));
           if (!mounted || _navigated) return;
-
           _navigateTo(const LoginPage());
       }
     } on TimeoutException catch (error) {
-      debugPrint(
-        '[VideoIntro] Pemeriksaan akun timeout: $error',
-      );
-
+      debugPrint('[NativeIntro] Pemeriksaan akun timeout: $error');
       if (!mounted || _navigated) return;
-
       _showNavigationError(
         'Koneksi terlalu lama. Periksa internet lalu coba lagi.',
       );
     } catch (error, stackTrace) {
-      debugPrint(
-        '[VideoIntro] Gagal membuka aplikasi: $error',
-      );
+      debugPrint('[NativeIntro] Gagal membuka aplikasi: $error');
       debugPrintStack(stackTrace: stackTrace);
 
       final message = error.toString().toLowerCase();
-
       final invalidSession = message.contains('401') ||
           message.contains('unauthorized') ||
           message.contains('token') ||
@@ -219,17 +144,12 @@ class _VideoIntroPageState extends State<VideoIntroPage> {
 
       if (invalidSession) {
         try {
-          await ApiService.logout().timeout(
-            const Duration(seconds: 5),
-          );
+          await ApiService.logout().timeout(const Duration(seconds: 5));
         } catch (logoutError) {
-          debugPrint(
-            '[VideoIntro] Gagal menghapus sesi: $logoutError',
-          );
+          debugPrint('[NativeIntro] Gagal menghapus sesi: $logoutError');
         }
 
         if (!mounted || _navigated) return;
-
         _navigateTo(const LoginPage());
       } else {
         _showNavigationError(
@@ -241,20 +161,27 @@ class _VideoIntroPageState extends State<VideoIntroPage> {
 
   void _navigateTo(Widget page) {
     if (!mounted || _navigated) return;
-
     _navigated = true;
 
+    // Kembalikan System UI bar sebelum berpindah halaman
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => page,
+      PageRouteBuilder<void>(
+        pageBuilder: (_, __, ___) => page,
+        transitionsBuilder: (_, animation, __, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+        transitionDuration: const Duration(milliseconds: 350),
       ),
     );
   }
 
   void _showNavigationError(String message) {
     if (!mounted || _navigated) return;
-
     _navigated = true;
+
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -276,90 +203,216 @@ class _VideoIntroPageState extends State<VideoIntroPage> {
 
   @override
   void dispose() {
-    _initializationTimer?.cancel();
-
-    _controller?.removeListener(_checkVideoCompletion);
-    _controller?.dispose();
-
+    _petalController.dispose();
+    _entryController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = _controller;
-
-    final showVideo = !kIsWeb &&
-        _initialized &&
-        !_initializationFailed &&
-        controller != null &&
-        controller.value.isInitialized;
-
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: SizedBox.expand(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (showVideo && controller != null)
-              SizedBox.expand(
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  child: SizedBox(
-                    width: controller.value.size.width,
-                    height: controller.value.size.height,
-                    child: VideoPlayer(controller),
+      backgroundColor: const Color(0xFF0A090C),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Latar radial halus agar logo menonjol seperti di video
+          Container(
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0, -0.15),
+                radius: 0.9,
+                colors: [
+                  Color(0xFF1F1418),
+                  Color(0xFF0A090C),
+                ],
+              ),
+            ),
+          ),
+
+          // Layer partikel kelopak sakura jatuh
+          RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _petalController,
+              builder: (context, _) {
+                return CustomPaint(
+                  painter: _SakuraPainter(
+                    petals: _petals,
+                    progress: _petalController.value,
                   ),
-                ),
-              )
-            else if (_initializationFailed)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.video_library_outlined,
-                        size: 52,
-                        color: Colors.white70,
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Video pembuka tidak dapat diputar.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
+                );
+              },
+            ),
+          ),
+
+          // Konten utama di tengah
+          SafeArea(
+            child: Center(
+              child: FadeTransition(
+                opacity: _fadeAnimation,
+                child: ScaleTransition(
+                  scale: _scaleAnimation,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Logo Aplikasi
+                        Container(
+                          width: 210,
+                          height: 210,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(42),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFD32F2F)
+                                    .withValues(alpha: 0.22),
+                                blurRadius: 36,
+                                spreadRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(42),
+                            child: Image.asset(
+                              'assets/images/app_logo.png',
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Kamu tetap bisa melanjutkan ke aplikasi.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white70,
+                        const SizedBox(height: 24),
+
+                        // Tagline
+                        const Text(
+                          '光 • JAPAN EVENT & TICKETING',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xFFE5C485),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.6,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      FilledButton(
-                        onPressed: _openApp,
-                        child: const Text(
-                          'Lanjutkan ke aplikasi',
+                        const SizedBox(height: 14),
+
+                        // Animasi Progress Bawaan Flutter (Indeterminate)
+                        SizedBox(
+                          width: 190,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: const LinearProgressIndicator(
+                              minHeight: 3.5,
+                              backgroundColor: Color(0xFF262329),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Color(0xFFE0533C),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+
+                        // Teks status dinamis
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          child: Text(
+                            _statusText,
+                            key: ValueKey<String>(_statusText),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 12,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              )
-            else
-              const Center(
-                child: CircularProgressIndicator(
-                  color: Colors.white,
                 ),
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
+  }
+}
+
+class _SakuraPetal {
+  const _SakuraPetal({
+    required this.xFactor,
+    required this.yOffset,
+    required this.size,
+    required this.speedMultiplier,
+    required this.swayAmplitude,
+    required this.swayPhase,
+    required this.rotationSpeed,
+    required this.opacity,
+  });
+
+  factory _SakuraPetal.random(math.Random random) {
+    return _SakuraPetal(
+      xFactor: random.nextDouble(),
+      yOffset: random.nextDouble(),
+      size: 5.0 + random.nextDouble() * 5.5,
+      speedMultiplier: 1 + random.nextInt(2), // Integer agar loop mulus tanpa patah
+      swayAmplitude: 12.0 + random.nextDouble() * 18.0,
+      swayPhase: random.nextDouble() * math.pi * 2,
+      rotationSpeed: (random.nextBool() ? 1 : -1) * (1 + random.nextInt(2)),
+      opacity: 0.35 + random.nextDouble() * 0.5,
+    );
+  }
+
+  final double xFactor;
+  final double yOffset;
+  final double size;
+  final int speedMultiplier;
+  final double swayAmplitude;
+  final double swayPhase;
+  final int rotationSpeed;
+  final double opacity;
+}
+
+class _SakuraPainter extends CustomPainter {
+  const _SakuraPainter({
+    required this.petals,
+    required this.progress,
+  });
+
+  final List<_SakuraPetal> petals;
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..style = PaintingStyle.fill;
+
+    for (final petal in petals) {
+      final cycle = (petal.yOffset + progress * petal.speedMultiplier) % 1.0;
+      final y = -20 + cycle * (size.height + 40);
+      final sway = math.sin(cycle * math.pi * 2 + petal.swayPhase) *
+          petal.swayAmplitude;
+      final x = (petal.xFactor * size.width + sway) % size.width;
+      final angle = cycle * math.pi * 2 * petal.rotationSpeed;
+
+      paint.color = const Color(0xFFF4A7B9).withValues(alpha: petal.opacity);
+
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(angle);
+
+      // Bentuk kelopak oval meruncing
+      final path = Path()
+        ..moveTo(0, -petal.size)
+        ..quadraticBezierTo(petal.size * 0.85, 0, 0, petal.size)
+        ..quadraticBezierTo(-petal.size * 0.85, 0, 0, -petal.size)
+        ..close();
+
+      canvas.drawPath(path, paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SakuraPainter oldDelegate) {
+    return oldDelegate.progress != progress;
   }
 }
