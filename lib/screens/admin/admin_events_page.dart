@@ -184,6 +184,10 @@ class _AdminEventsPageState extends State<AdminEventsPage> {
     return 'Rp $buffer';
   }
 
+  String _priceLabel(num amount) {
+    return amount == 0 ? 'Gratis' : _formatRupiah(amount);
+  }
+
   String _priceRange(Map<String, dynamic> event) {
     final rawClasses = event['ticket_classes'] ??
         event['ticketClasses'] ??
@@ -204,7 +208,9 @@ class _AdminEventsPageState extends State<AdminEventsPage> {
         if (rawPrice == null) continue;
 
         final price = num.tryParse(rawPrice.toString());
-        if (price != null && price >= 0) prices.add(price);
+        if (price != null && price.isFinite && price >= 0) {
+          prices.add(price);
+        }
       }
     }
 
@@ -212,18 +218,17 @@ class _AdminEventsPageState extends State<AdminEventsPage> {
       prices.sort();
 
       if (prices.first == prices.last) {
-        return _formatRupiah(prices.first);
+        return _priceLabel(prices.first);
       }
 
-      return '${_formatRupiah(prices.first)} – '
-          '${_formatRupiah(prices.last)}';
+      return '${_priceLabel(prices.first)} - ${_priceLabel(prices.last)}';
     }
 
     final basePrice = _toNum(
       event['price'] ?? event['ticket_price'] ?? event['harga'],
     );
 
-    return _formatRupiah(basePrice);
+    return _priceLabel(basePrice);
   }
 
   String _approvalStatus(Map<String, dynamic> event) {
@@ -262,6 +267,32 @@ class _AdminEventsPageState extends State<AdminEventsPage> {
     }
   }
 
+  Future<List<Map<String, dynamic>>> _attachTicketClasses(
+    List<Map<String, dynamic>> events,
+  ) async {
+    return Future.wait(
+      events.map((rawEvent) async {
+        final event = Map<String, dynamic>.from(rawEvent);
+        final existing = event['ticket_classes'];
+        if (existing is List && existing.isNotEmpty) {
+          return event;
+        }
+
+        final id = _toInt(event['id'] ?? event['event_id']);
+        if (id == null || id <= 0) return event;
+
+        try {
+          final ticketClasses = await ApiService.getTicketClasses(id);
+          event['ticket_classes'] = ticketClasses;
+        } catch (_) {
+          // Biarkan fallback ke price event jika gagal mengambil kelas tiket
+        }
+
+        return event;
+      }),
+    );
+  }
+
   Future<void> _load() async {
     if (mounted) {
       setState(() {
@@ -271,14 +302,13 @@ class _AdminEventsPageState extends State<AdminEventsPage> {
     }
 
     try {
-      // Mengambil event milik Admin Event,
-      // termasuk event pending, approved, dan rejected.
       final result = await ApiService.getMyEvents();
+      final enrichedEvents = await _attachTicketClasses(result);
 
       if (!mounted) return;
 
       setState(() {
-        _events = result;
+        _events = enrichedEvents;
         _loading = false;
       });
     } catch (e) {
@@ -385,9 +415,10 @@ class _AdminEventsPageState extends State<AdminEventsPage> {
               builder: (_) => AdminEventsDetailPage(event: event),
             ),
           );
-          if (result == true && mounted) {
+          if (mounted) {
             await _load();
           }
+          if (result == true) return;
         },
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -685,11 +716,6 @@ class _AdminEventsPageState extends State<AdminEventsPage> {
     );
   }
 }
-
-// ============================================================
-// MODEL INPUT KELAS TIKET
-// ============================================================
-
 
 class _InfoLine extends StatelessWidget {
   final IconData icon;
