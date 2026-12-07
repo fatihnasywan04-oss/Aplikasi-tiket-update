@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../api_service.dart';
@@ -30,7 +29,34 @@ class _AdminEventEventsPageState
   // ============================================================
 
   Future<List<Map<String, dynamic>>> _loadEvents() async {
-    return ApiService.getMyEvents();
+    final events = await ApiService.getMyEvents();
+    return _attachTicketClasses(events);
+  }
+
+  Future<List<Map<String, dynamic>>> _attachTicketClasses(
+    List<Map<String, dynamic>> events,
+  ) async {
+    return Future.wait(
+      events.map((rawEvent) async {
+        final event = Map<String, dynamic>.from(rawEvent);
+        final existing = event['ticket_classes'];
+        if (existing is List && existing.isNotEmpty) {
+          return event;
+        }
+
+        final id = _toInt(event['id'] ?? event['event_id']);
+        if (id == null || id <= 0) return event;
+
+        try {
+          final ticketClasses = await ApiService.getTicketClasses(id);
+          event['ticket_classes'] = ticketClasses;
+        } catch (_) {
+          // Biarkan fallback ke price event jika gagal mengambil kelas tiket
+        }
+
+        return event;
+      }),
+    );
   }
 
   Future<void> _refresh() async {
@@ -203,6 +229,10 @@ class _AdminEventEventsPageState
     return 'Rp $buffer';
   }
 
+  String _priceLabel(num amount) {
+    return amount == 0 ? 'Gratis' : _formatRupiah(amount);
+  }
+
   // ============================================================
   // TICKET CLASSES
   // ============================================================
@@ -219,7 +249,7 @@ class _AdminEventEventsPageState
     if (raw is! List) return [];
 
     return raw
-        .whereType<Map>()
+        .whereType<Map<String, dynamic>>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
   }
@@ -235,7 +265,7 @@ class _AdminEventEventsPageState
             ticket['harga'],
       );
 
-      if (price != null && price >= 0) {
+      if (price != null && price.isFinite && price >= 0) {
         prices.add(price);
       }
     }
@@ -244,11 +274,10 @@ class _AdminEventEventsPageState
       prices.sort();
 
       if (prices.first == prices.last) {
-        return _formatRupiah(prices.first);
+        return _priceLabel(prices.first);
       }
 
-      return '${_formatRupiah(prices.first)} - '
-          '${_formatRupiah(prices.last)}';
+      return '${_priceLabel(prices.first)} - ${_priceLabel(prices.last)}';
     }
 
     final basePrice = _toNum(
@@ -258,7 +287,7 @@ class _AdminEventEventsPageState
         ) ??
         0;
 
-    return _formatRupiah(basePrice);
+    return _priceLabel(basePrice);
   }
 
   // ============================================================
