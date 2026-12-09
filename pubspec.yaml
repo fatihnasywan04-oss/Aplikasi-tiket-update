@@ -32,7 +32,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/videos/loading.mp4
     - assets/images/app_logo.png
 
 flutter_launcher_icons:
