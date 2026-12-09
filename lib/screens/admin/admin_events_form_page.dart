@@ -6,6 +6,10 @@ import 'package:image_picker/image_picker.dart';
 import '../../api_service.dart';
 import '../../core/app_colors.dart';
 
+import 'package:flutter/services.dart';
+
+import '../../core/rupiah_input_formatter.dart';
+
 class _TicketClassInput {
   final TextEditingController nameController;
   final TextEditingController priceController;
@@ -13,7 +17,9 @@ class _TicketClassInput {
 
   _TicketClassInput({String name = '', String price = '0', String stock = '0'})
     : nameController = TextEditingController(text: name),
-      priceController = TextEditingController(text: price),
+      priceController = TextEditingController(
+        text: RupiahInputFormatter.formatRaw(price),
+      ),
       stockController = TextEditingController(text: stock);
 
   void dispose() {
@@ -308,10 +314,8 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
   String _timeLabel(TimeOfDay? time) {
     if (time == null) return 'Pilih waktu';
 
-    return MaterialLocalizations.of(context).formatTimeOfDay(
-      time,
-      alwaysUse24HourFormat: true,
-    );
+    return MaterialLocalizations.of(context)
+        .formatTimeOfDay(time, alwaysUse24HourFormat: true);
   }
 
   Future<void> _pickEventImage() async {
@@ -584,6 +588,14 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
     return null;
   }
 
+  String? _ticketPriceValidator(String? value) {
+    final price = RupiahInputFormatter.tryParse(value ?? '');
+    if (price == null) {
+      return 'Masukkan harga yang valid.';
+    }
+    return null;
+  }
+
   String? _instagramValidator(String? value) {
     final username = (value ?? '').trim().replaceFirst(RegExp(r'^@'), '');
 
@@ -616,16 +628,6 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
 
     if (duplicates > 1) {
       return 'Nama kelas tiket tidak boleh duplikat.';
-    }
-
-    return null;
-  }
-
-  String? _ticketPriceValidator(String? value) {
-    final price = num.tryParse((value ?? '').trim());
-
-    if (price == null || !price.isFinite || price < 0) {
-      return 'Masukkan harga yang valid.';
     }
 
     return null;
@@ -694,7 +696,9 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
       for (final ticket in _ticketClasses) {
         final ticketName = ticket.nameController.text.trim();
 
-        final ticketPrice = num.tryParse(ticket.priceController.text.trim());
+        final ticketPrice = RupiahInputFormatter.tryParse(
+          ticket.priceController.text,
+        );
 
         final ticketStock = int.tryParse(ticket.stockController.text.trim());
 
@@ -781,7 +785,9 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
         payload['ticket_classes'] = _ticketClasses.map((ticket) {
           return {
             'name': ticket.nameController.text.trim(),
-            'price': num.parse(ticket.priceController.text.trim()),
+            'price': RupiahInputFormatter.tryParse(
+              ticket.priceController.text,
+            )!,
             'available_tickets': int.parse(ticket.stockController.text.trim()),
           };
         }).toList();
@@ -964,15 +970,14 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
               controller: ticket.priceController,
               enabled: !_saving && !isEditing,
               readOnly: isEditing,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
+              keyboardType: TextInputType.number,
+              inputFormatters: [RupiahInputFormatter()],
               style: TextStyle(
                 color: isEditing ? AppColors.textSecondary : AppColors.text,
               ),
               decoration: const InputDecoration(
-                labelText: 'Harga tiket (Rp) *',
-                hintText: '100000',
+                labelText: 'Harga tiket *',
+                hintText: 'Rp 100,000',
                 filled: true,
                 fillColor: AppColors.surfaceDark,
                 border: OutlineInputBorder(),

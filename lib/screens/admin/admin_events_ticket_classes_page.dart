@@ -4,13 +4,12 @@ import '../../api_service.dart';
 import '../../core/app_colors.dart';
 import '../../core/currency_formatter.dart';
 
+import '../../core/rupiah_input_formatter.dart';
+
 class AdminEventsTicketClassesPage extends StatefulWidget {
   final int eventId;
 
-  const AdminEventsTicketClassesPage({
-    super.key,
-    required this.eventId,
-  });
+  const AdminEventsTicketClassesPage({super.key, required this.eventId});
 
   @override
   State<AdminEventsTicketClassesPage> createState() =>
@@ -59,27 +58,25 @@ class _AdminEventsTicketClassesPageState
     return fallback;
   }
 
-  num? _parseRupiah(String value) {
-    final cleaned = value
-        .toLowerCase()
-        .replaceAll('rp', '')
-        .replaceAll('.', '')
-        .replaceAll(' ', '')
-        .replaceAll(',', '.')
-        .trim();
+  // num? _parseRupiah(String value) {
+  //   final cleaned = value
+  //       .toLowerCase()
+  //       .replaceAll('rp', '')
+  //       .replaceAll('.', '')
+  //       .replaceAll(' ', '')
+  //       .replaceAll(',', '.')
+  //       .trim();
 
-    if (cleaned.isEmpty) return null;
+  //   if (cleaned.isEmpty) return null;
 
-    return num.tryParse(cleaned);
-  }
+  //   return num.tryParse(cleaned);
+  // }
 
   // ============================================================
   // ACTIONS
   // ============================================================
 
-  Future<void> _showClassForm({
-    Map<String, dynamic>? ticketClass,
-  }) async {
+  Future<void> _showClassForm({Map<String, dynamic>? ticketClass}) async {
     if (_processing) return;
 
     final isEdit = ticketClass != null;
@@ -88,9 +85,13 @@ class _AdminEventsTicketClassesPageState
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       barrierDismissible: false,
+      // builder: (dialogContext) => _TicketClassFormDialog(
+      //   ticketClass: ticketClass,
+      //   parseRupiah: _parseRupiah,
+      // ),
       builder: (dialogContext) => _TicketClassFormDialog(
         ticketClass: ticketClass,
-        parseRupiah: _parseRupiah,
+        parseRupiah: RupiahInputFormatter.tryParse,
       ),
     );
 
@@ -115,9 +116,7 @@ class _AdminEventsTicketClassesPageState
           availableTickets: stock,
         );
       } else {
-        final classId = int.tryParse(
-          ticketClass['id']?.toString() ?? '',
-        );
+        final classId = int.tryParse(ticketClass['id']?.toString() ?? '');
 
         if (classId == null) {
           throw Exception('ID kelas tiket tidak valid.');
@@ -167,14 +166,10 @@ class _AdminEventsTicketClassesPageState
     }
   }
 
-  Future<void> _deleteClass(
-    Map<String, dynamic> ticketClass,
-  ) async {
+  Future<void> _deleteClass(Map<String, dynamic> ticketClass) async {
     if (_processing) return;
 
-    final classId = int.tryParse(
-      ticketClass['id']?.toString() ?? '',
-    );
+    final classId = int.tryParse(ticketClass['id']?.toString() ?? '');
 
     if (classId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -186,11 +181,7 @@ class _AdminEventsTicketClassesPageState
       return;
     }
 
-    final className = _readValue(
-      ticketClass,
-      ['name'],
-      fallback: 'Tanpa nama',
-    );
+    final className = _readValue(ticketClass, ['name'], fallback: 'Tanpa nama');
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -198,9 +189,7 @@ class _AdminEventsTicketClassesPageState
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: AppColors.border.withValues(alpha: 0.5),
-          ),
+          side: BorderSide(color: AppColors.border.withValues(alpha: 0.5)),
         ),
         title: const Text(
           'Hapus Kelas Tiket?',
@@ -279,35 +268,23 @@ class _AdminEventsTicketClassesPageState
   // ============================================================
 
   Widget _buildClassCard(Map<String, dynamic> ticketClass) {
-    final name = _readValue(
-      ticketClass,
-      ['name'],
-      fallback: 'Tanpa nama',
-    );
+    final name = _readValue(ticketClass, ['name'], fallback: 'Tanpa nama');
 
     final price = formatRupiah(
       num.tryParse(ticketClass['price']?.toString() ?? ''),
     );
 
-    final stock = _readValue(
-      ticketClass,
-      ['available_tickets', 'stock'],
-    );
+    final stock = _readValue(ticketClass, ['available_tickets', 'stock']);
 
     return Card(
       color: AppColors.surface,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: AppColors.border.withValues(alpha: 0.5),
-        ),
+        side: BorderSide(color: AppColors.border.withValues(alpha: 0.5)),
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 8,
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         title: Text(
           name,
           style: const TextStyle(
@@ -320,10 +297,7 @@ class _AdminEventsTicketClassesPageState
           child: Text(
             'Harga: $price\n'
             'Tiket tersedia: $stock',
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              height: 1.6,
-            ),
+            style: const TextStyle(color: AppColors.textMuted, height: 1.6),
           ),
         ),
         isThreeLine: true,
@@ -352,10 +326,7 @@ class _AdminEventsTicketClassesPageState
               value: 'delete',
               child: Row(
                 children: [
-                  Icon(
-                    Icons.delete_outline,
-                    color: AppColors.error,
-                  ),
+                  Icon(Icons.delete_outline, color: AppColors.error),
                   SizedBox(width: 8),
                   Text(
                     'Hapus Kelas Tiket',
@@ -398,11 +369,7 @@ class _AdminEventsTicketClassesPageState
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         const SizedBox(height: 120),
-        const Icon(
-          Icons.error_outline,
-          color: AppColors.error,
-          size: 45,
-        ),
+        const Icon(Icons.error_outline, color: AppColors.error, size: 45),
         const SizedBox(height: 12),
         Center(
           child: Padding(
@@ -467,9 +434,7 @@ class _AdminEventsTicketClassesPageState
               future: _future,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(),
-                  );
+                  return const Center(child: CircularProgressIndicator());
                 }
 
                 if (snapshot.hasError) {
@@ -497,9 +462,7 @@ class _AdminEventsTicketClassesPageState
             Positioned.fill(
               child: Container(
                 color: Colors.black.withValues(alpha: 0.25),
-                child: const Center(
-                  child: CircularProgressIndicator(),
-                ),
+                child: const Center(child: CircularProgressIndicator()),
               ),
             ),
         ],
@@ -518,10 +481,7 @@ class _TicketClassFormDialog extends StatefulWidget {
   final Map<String, dynamic>? ticketClass;
   final num? Function(String) parseRupiah;
 
-  const _TicketClassFormDialog({
-    this.ticketClass,
-    required this.parseRupiah,
-  });
+  const _TicketClassFormDialog({this.ticketClass, required this.parseRupiah});
 
   @override
   State<_TicketClassFormDialog> createState() => _TicketClassFormDialogState();
@@ -550,17 +510,21 @@ class _TicketClassFormDialogState extends State<_TicketClassFormDialog> {
   void initState() {
     super.initState();
 
-    _nameController = TextEditingController(
-      text: _classValue(['name']),
-    );
+    _nameController = TextEditingController(text: _classValue(['name']));
 
-    _priceController = TextEditingController(
+    // _priceController = TextEditingController(
+    //   text: widget.ticketClass == null
+    //       ? ''
+    //       : formatRupiah(
+    //           num.tryParse(widget.ticketClass!['price']?.toString() ?? ''),
+    //         ),
+    // );
+
+     _priceController = TextEditingController(
       text: widget.ticketClass == null
           ? ''
-          : formatRupiah(
-              num.tryParse(
-                widget.ticketClass!['price']?.toString() ?? '',
-              ),
+          : RupiahInputFormatter.formatRaw(
+              widget.ticketClass!['price']?.toString() ?? '',
             ),
     );
 
@@ -587,26 +551,27 @@ class _TicketClassFormDialogState extends State<_TicketClassFormDialog> {
     return TextFormField(
       controller: controller,
       keyboardType: number
-          ? TextInputType.numberWithOptions(decimal: !integerOnly)
+          ? TextInputType.numberWithOptions(decimal: !integerOnly && !currency)
           : TextInputType.text,
+      inputFormatters: currency ? [RupiahInputFormatter()] : null,
       style: const TextStyle(color: AppColors.text),
       decoration: InputDecoration(
         labelText: label,
         labelStyle: const TextStyle(color: AppColors.textMuted),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(
             color: AppColors.border.withValues(alpha: 0.6),
           ),
+          
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: const BorderSide(color: AppColors.primary),
         ),
       ),
+
       validator: (value) {
         if (value == null || value.trim().isEmpty) {
           return '$label wajib diisi.';
@@ -646,9 +611,7 @@ class _TicketClassFormDialogState extends State<_TicketClassFormDialog> {
       backgroundColor: AppColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: AppColors.border.withValues(alpha: 0.5),
-        ),
+        side: BorderSide(color: AppColors.border.withValues(alpha: 0.5)),
       ),
       title: Text(
         _isEdit ? 'Edit Kelas Tiket' : 'Tambah Kelas Tiket',
@@ -662,12 +625,7 @@ class _TicketClassFormDialogState extends State<_TicketClassFormDialog> {
             children: [
               _field('Nama Kelas', _nameController),
               const SizedBox(height: 12),
-              _field(
-                'Harga',
-                _priceController,
-                number: true,
-                currency: true,
-              ),
+              _field('Harga', _priceController, number: true, currency: true),
               const SizedBox(height: 12),
               _field(
                 'Jumlah Tiket',
