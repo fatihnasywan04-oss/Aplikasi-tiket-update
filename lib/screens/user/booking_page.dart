@@ -747,27 +747,6 @@ class _BookingPageState extends State<BookingPage> {
                     ),
                   ),
 
-                  const SizedBox(height: 26),
-
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.confirmation_number_outlined,
-                        color: AppColors.gold,
-                        size: 21,
-                      ),
-                      SizedBox(width: 9),
-                      Text(
-                        'Pilih kelas tiket',
-                        style: TextStyle(
-                          color: AppColors.text,
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-
                   const SizedBox(height: 12),
 
                   // ERROR STATE
