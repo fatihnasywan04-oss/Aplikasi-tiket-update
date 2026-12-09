@@ -1,4 +1,3 @@
-
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -156,6 +155,51 @@ class _LoginPageState extends State<LoginPage>
   // BUILD
   // ============================================================
 
+  InputDecoration _inputDecoration({
+    required String label,
+    required IconData icon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(
+        icon,
+        color: AppColors.gold,
+      ),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: AppColors.surfaceDark,
+      labelStyle: const TextStyle(color: AppColors.textSecondary),
+      hintStyle: const TextStyle(color: AppColors.textMuted),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: AppColors.gold.withValues(alpha: 0.2)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: AppColors.gold.withValues(alpha: 0.2)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: AppColors.gold,
+          width: 1.5,
+        ),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Colors.redAccent),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: AppColors.error,
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -278,47 +322,6 @@ class _LoginPageState extends State<LoginPage>
                           const SizedBox(height: 22),
 
                           const Text(
-                            'HIKARI',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 29,
-                              letterSpacing: 5,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.text,
-                            ),
-                          ),
-
-                          const SizedBox(height: 7),
-
-                          const Text(
-                            'JAPANESE EVENT EXPERIENCE',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AppColors.gold,
-                              fontSize: 10,
-                              letterSpacing: 2.2,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-
-                          const SizedBox(height: 18),
-
-                          Container(
-                            height: 1,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.transparent,
-                                  AppColors.gold.withValues(alpha: 0.7),
-                                  Colors.transparent,
-                                ],
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(height: 22),
-
-                          const Text(
                             'Selamat Datang',
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -342,13 +345,13 @@ class _LoginPageState extends State<LoginPage>
 
                           const SizedBox(height: 28),
 
-                          const Text(
-                            'Email',
-                            style: TextStyle(
-                              color: AppColors.text,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                          // const Text(
+                          //   'Email',
+                          //   style: TextStyle(
+                          //     color: AppColors.text,
+                          //     fontWeight: FontWeight.w600,
+                          //   ),
+                          // ),
 
                           const SizedBox(height: 8),
 
@@ -356,6 +359,7 @@ class _LoginPageState extends State<LoginPage>
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
                             textInputAction: TextInputAction.next,
+                            autocorrect: false,
                             autofillHints: const [
                               AutofillHints.email,
                             ],
@@ -363,25 +367,21 @@ class _LoginPageState extends State<LoginPage>
                             style: const TextStyle(
                               color: AppColors.text,
                             ),
-                            decoration: const InputDecoration(
-                              hintText: 'Email',
-                              prefixIcon: Icon(
-                                Icons.email_outlined,
-                              ),
+                            decoration: _inputDecoration(
+                              label: 'Email',
+                              icon: Icons.email_outlined,
                             ),
                           ),
 
                           const SizedBox(height: 18),
 
-                          const Text(
-                            'Password',
-                            style: TextStyle(
-                              color: AppColors.text,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-
-                          const SizedBox(height: 8),
+                          // const Text(
+                          //   'Password',
+                          //   style: TextStyle(
+                          //     color: AppColors.text,
+                          //     fontWeight: FontWeight.w600,
+                          //   ),
+                          // ),
 
                           TextFormField(
                             controller: _passwordController,
@@ -403,11 +403,9 @@ class _LoginPageState extends State<LoginPage>
                             style: const TextStyle(
                               color: AppColors.text,
                             ),
-                            decoration: InputDecoration(
-                              hintText: 'Masukkan password',
-                              prefixIcon: const Icon(
-                                Icons.lock_outline_rounded,
-                              ),
+                            decoration: _inputDecoration(
+                              label: 'Password',
+                              icon: Icons.lock_outline_rounded,
                               suffixIcon: IconButton(
                                 tooltip: _obscurePassword
                                     ? 'Tampilkan password'
