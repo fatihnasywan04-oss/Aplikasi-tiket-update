@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
 
 import '../../api_service.dart';
+import '../../core/app_colors.dart';
 import 'login_page.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -162,25 +162,25 @@ class _RegisterPageState extends State<RegisterPage>
       labelText: label,
       prefixIcon: Icon(
         icon,
-        color: const Color(0xFFE89AB5),
+        color: AppColors.gold,
       ),
       suffixIcon: suffixIcon,
       filled: true,
-      fillColor: const Color(0xFF191725),
-      labelStyle: const TextStyle(color: Colors.white60),
-      hintStyle: const TextStyle(color: Colors.white38),
+      fillColor: AppColors.surfaceDark,
+      labelStyle: const TextStyle(color: AppColors.textSecondary),
+      hintStyle: const TextStyle(color: AppColors.textMuted),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Colors.white12),
+        borderSide: BorderSide(color: AppColors.gold.withValues(alpha: 0.2)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Colors.white12),
+        borderSide: BorderSide(color: AppColors.gold.withValues(alpha: 0.2)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(
-          color: Color(0xFFE89AB5),
+          color: AppColors.gold,
           width: 1.5,
         ),
       ),
@@ -191,7 +191,7 @@ class _RegisterPageState extends State<RegisterPage>
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(
-          color: Colors.redAccent,
+          color: AppColors.error,
           width: 1.5,
         ),
       ),
@@ -201,7 +201,7 @@ class _RegisterPageState extends State<RegisterPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF100F19),
+      backgroundColor: AppColors.background,
       body: Stack(
         children: [
           Positioned.fill(
@@ -211,10 +211,28 @@ class _RegisterPageState extends State<RegisterPage>
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color(0xFF171323),
-                    Color(0xFF100F19),
-                    Color(0xFF211528),
+                    Color(0xFF0B0A14),
+                    Color(0xFF160D19),
+                    Color(0xFF0B0A14),
                   ],
+                ),
+              ),
+            ),
+          ),
+
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.35),
+                    radius: 0.85,
+                    colors: [
+                      AppColors.primary.withValues(alpha: 0.20),
+                      AppColors.primary.withValues(alpha: 0.06),
+                      Colors.transparent,
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -245,56 +263,14 @@ class _RegisterPageState extends State<RegisterPage>
                   child: Column(
                     children: [
                       Container(
-                        width: 76,
-                        height: 76,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE89AB5)
-                              .withValues(alpha: 0.13),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: const Color(0xFFE89AB5)
-                                .withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.confirmation_num_rounded,
-                          size: 38,
-                          color: Color(0xFFE89AB5),
-                        ),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      const Text(
-                        'HIKARI',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 30,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 5,
-                        ),
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      const Text(
-                        'Buat akun dan mulai pengalaman event-mu',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white60,
-                          fontSize: 13,
-                        ),
-                      ),
-
-                      const SizedBox(height: 30),
-
-                      Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF191725)
+                            color: AppColors.surface
                               .withValues(alpha: 0.94),
                           borderRadius: BorderRadius.circular(22),
-                          border: Border.all(color: Colors.white10),
+                          border: Border.all(
+                            color: AppColors.gold.withValues(alpha: 0.35),
+                          ),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(alpha: 0.25),
@@ -309,22 +285,54 @@ class _RegisterPageState extends State<RegisterPage>
                             crossAxisAlignment:
                                 CrossAxisAlignment.stretch,
                             children: [
+                              Center(
+                                child: Container(
+                                  width: 88,
+                                  height: 88,
+                                  padding: const EdgeInsets.all(9),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceDark,
+                                    borderRadius: BorderRadius.circular(26),
+                                    border: Border.all(
+                                      color: AppColors.gold.withValues(alpha: 0.65),
+                                      width: 1.2,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AppColors.primary.withValues(alpha: 0.25),
+                                        blurRadius: 22,
+                                        spreadRadius: 1,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Image.asset(
+                                    'assets/images/app_logo.png',
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                              ),
+
+                              const SizedBox(height: 22),
+
                               const Text(
                                 'Buat Akun',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 23,
+                                  color: AppColors.text,
+                                  fontSize: 21,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
 
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 8),
 
                               const Text(
                                 'Lengkapi data berikut untuk mendaftar.',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                  height: 1.5,
+                                  fontSize: 13,
                                 ),
                               ),
 
@@ -336,7 +344,7 @@ class _RegisterPageState extends State<RegisterPage>
                                 textCapitalization:
                                     TextCapitalization.words,
                                 textInputAction: TextInputAction.next,
-                                style: const TextStyle(color: Colors.white),
+                                style: const TextStyle(color: AppColors.text),
                                 validator: _validateName,
                                 decoration: _inputDecoration(
                                   label: 'Nama Lengkap',
@@ -351,7 +359,7 @@ class _RegisterPageState extends State<RegisterPage>
                                 keyboardType: TextInputType.emailAddress,
                                 textInputAction: TextInputAction.next,
                                 autocorrect: false,
-                                style: const TextStyle(color: Colors.white),
+                                style: const TextStyle(color: AppColors.text),
                                 validator: _validateEmail,
                                 decoration: _inputDecoration(
                                   label: 'Email',
@@ -365,7 +373,7 @@ class _RegisterPageState extends State<RegisterPage>
                                 controller: _passwordController,
                                 obscureText: _obscurePassword,
                                 textInputAction: TextInputAction.next,
-                                style: const TextStyle(color: Colors.white),
+                                style: const TextStyle(color: AppColors.text),
                                 validator: _validatePassword,
                                 decoration: _inputDecoration(
                                   label: 'Password',
@@ -381,7 +389,7 @@ class _RegisterPageState extends State<RegisterPage>
                                       _obscurePassword
                                           ? Icons.visibility_off
                                           : Icons.visibility,
-                                      color: Colors.white54,
+                                      color: AppColors.textSecondary,
                                     ),
                                   ),
                                 ),
@@ -396,7 +404,7 @@ class _RegisterPageState extends State<RegisterPage>
                                 onFieldSubmitted: (_) {
                                   if (!_isLoading) _register();
                                 },
-                                style: const TextStyle(color: Colors.white),
+                                style: const TextStyle(color: AppColors.text),
                                 validator: _validateConfirmPassword,
                                 decoration: _inputDecoration(
                                   label: 'Konfirmasi Password',
@@ -412,7 +420,7 @@ class _RegisterPageState extends State<RegisterPage>
                                       _obscureConfirmPassword
                                           ? Icons.visibility_off
                                           : Icons.visibility,
-                                      color: Colors.white54,
+                                      color: AppColors.textSecondary,
                                     ),
                                   ),
                                 ),
@@ -426,13 +434,11 @@ class _RegisterPageState extends State<RegisterPage>
                                   onPressed:
                                       _isLoading ? null : _register,
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor:
-                                        const Color(0xFFE89AB5),
+                                    backgroundColor: AppColors.primary,
                                     disabledBackgroundColor:
-                                        const Color(0xFFE89AB5)
+                                        AppColors.primary
                                             .withValues(alpha: 0.4),
-                                    foregroundColor:
-                                        const Color(0xFF241421),
+                                    foregroundColor: Colors.white,
                                     shape: RoundedRectangleBorder(
                                       borderRadius:
                                           BorderRadius.circular(14),
@@ -446,7 +452,7 @@ class _RegisterPageState extends State<RegisterPage>
                                           child:
                                               CircularProgressIndicator(
                                             strokeWidth: 2.5,
-                                            color: Color(0xFF241421),
+                                            color: Colors.white,
                                           ),
                                         )
                                       : const Text(
@@ -468,7 +474,7 @@ class _RegisterPageState extends State<RegisterPage>
                                   const Text(
                                     'Sudah punya akun? ',
                                     style: TextStyle(
-                                      color: Colors.white60,
+                                      color: AppColors.textSecondary,
                                       fontSize: 13,
                                     ),
                                   ),
@@ -487,7 +493,7 @@ class _RegisterPageState extends State<RegisterPage>
                                     child: const Text(
                                       'Login',
                                       style: TextStyle(
-                                        color: Color(0xFFE89AB5),
+                                        color: AppColors.gold,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
                                       ),
@@ -497,16 +503,6 @@ class _RegisterPageState extends State<RegisterPage>
                               ),
                             ],
                           ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      const Text(
-                        '© Hikari Event Ticketing',
-                        style: TextStyle(
-                          color: Colors.white30,
-                          fontSize: 11,
                         ),
                       ),
                     ],
@@ -533,7 +529,7 @@ class SakuraPetalPainter extends CustomPainter {
     if (size.width <= 0 || size.height <= 0) return;
 
     final paint = Paint()
-      ..color = const Color(0xFFE89AB5).withValues(alpha: 0.35)
+      ..color = AppColors.sakura.withValues(alpha: 0.35)
       ..style = PaintingStyle.fill;
 
     for (int i = 0; i < 22; i++) {
