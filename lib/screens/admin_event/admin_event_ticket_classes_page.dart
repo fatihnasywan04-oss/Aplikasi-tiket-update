@@ -1,9 +1,10 @@
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../api_service.dart';
 import '../../core/app_theme.dart';
 import '../../core/currency_formatter.dart';
+import '../../core/rupiah_input_formatter.dart';
 import 'admin_event_drawer_page.dart';
 
 class AdminEventTicketClassesPage extends StatefulWidget {
@@ -61,20 +62,6 @@ class _AdminEventTicketClassesPageState
     return fallback;
   }
 
-  num? _parseRupiah(String value) {
-    final cleaned = value
-        .toLowerCase()
-        .replaceAll('rp', '')
-        .replaceAll('.', '')
-        .replaceAll(' ', '')
-        .replaceAll(',', '.')
-        .trim();
-
-    if (cleaned.isEmpty) return null;
-
-    return num.tryParse(cleaned);
-  }
-
   Future<void> _showClassForm({
     Map<String, dynamic>? ticketClass,
   }) async {
@@ -89,10 +76,8 @@ class _AdminEventTicketClassesPageState
     final priceController = TextEditingController(
       text: ticketClass == null
           ? ''
-          : formatRupiah(
-              num.tryParse(
-                ticketClass['price']?.toString() ?? '',
-              ),
+          : RupiahInputFormatter.formatRaw(
+              ticketClass['price']?.toString() ?? '',
             ),
     );
 
@@ -178,7 +163,7 @@ class _AdminEventTicketClassesPageState
       if (confirmed != true) return;
 
       final name = nameController.text.trim();
-      final price = _parseRupiah(priceController.text)!;
+      final price = RupiahInputFormatter.tryParse(priceController.text)!;
       final stock = int.parse(stockController.text.trim());
 
       if (!mounted) return;
@@ -257,9 +242,10 @@ class _AdminEventTicketClassesPageState
       controller: controller,
       keyboardType: number
           ? TextInputType.numberWithOptions(
-              decimal: !integerOnly,
+              decimal: !integerOnly && !currency,
             )
           : TextInputType.text,
+      inputFormatters: currency ? [RupiahInputFormatter()] : null,
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
@@ -273,7 +259,7 @@ class _AdminEventTicketClassesPageState
 
         if (number) {
           final parsed = currency
-              ? _parseRupiah(value)
+              ? RupiahInputFormatter.tryParse(value)
               : num.tryParse(value.trim());
 
           if (parsed == null) {
