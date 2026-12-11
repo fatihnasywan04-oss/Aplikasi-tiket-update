@@ -7,7 +7,7 @@ import 'admin_events_detail_page.dart';
 import 'admin_events_form_page.dart';
 
 class AdminEventsPage extends StatefulWidget {
-  const AdminEventsPage({super.key});
+  const AdminEventsPage({super.key, Map<String, dynamic>? event});
 
   @override
   State<AdminEventsPage> createState() => _AdminEventsPageState();
