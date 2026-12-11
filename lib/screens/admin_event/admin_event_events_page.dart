@@ -93,6 +93,7 @@ class _AdminEventEventsPageState
   String _eventName(Map<String, dynamic> event) {
     return (event['title'] ??
             event['name'] ??
+            event['nama_event'] ??
             'Tanpa nama')
         .toString();
   }
@@ -100,6 +101,7 @@ class _AdminEventEventsPageState
   String _eventLocation(Map<String, dynamic> event) {
     return (event['location'] ??
             event['venue'] ??
+            event['lokasi'] ??
             'Lokasi belum ditentukan')
         .toString();
   }
@@ -367,21 +369,33 @@ class _AdminEventEventsPageState
       children: [
         Icon(
           icon,
-          color: Colors.white54,
-          size: 17,
+          color: AppTheme.textSecondary,
+          size: 16,
         ),
-        const SizedBox(width: 7),
+        const SizedBox(width: 5),
         Expanded(
           child: Text(
             text,
             style: const TextStyle(
-              color: Colors.white70,
+              color: AppTheme.textSecondary,
               fontSize: 12,
-              height: 1.4,
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _eventImagePlaceholder() {
+    return ColoredBox(
+      color: AppTheme.surfaceDark,
+      child: Center(
+        child: Icon(
+          Icons.event_rounded,
+          color: AppTheme.secondary,
+          size: 34,
+        ),
+      ),
     );
   }
 
@@ -390,19 +404,30 @@ class _AdminEventEventsPageState
   // ============================================================
 
   Widget _buildEventCard(Map<String, dynamic> event) {
+    final title = _eventName(event);
+    final location = _eventLocation(event);
+    final image = (event['image_url'] ??
+        event['poster_url'] ??
+        event['image'] ??
+        event['gambar'] ??
+        '')
+      .toString()
+      .trim();
+    final startDate = event['event_date'] ??
+      event['start_date'] ??
+      event['date'] ??
+      event['tanggal'];
+    final dateRange = _eventDate({
+      ...event,
+      'event_date': startDate,
+    });
     final status = _eventStatus(event);
-    final ticketClasses = _getTicketClasses(event);
-
+    final ticketPriceRange = _ticketPriceRange(event);
     final isCancelled = event['is_cancelled'] == true;
     final isDeleted = event['is_deleted'] == true;
-
-    final ticketCount = ticketClasses.isNotEmpty
-        ? ticketClasses.length
-        : _toInt(
-              event['ticket_class_count'] ??
-                  event['ticket_classes_count'],
-            ) ??
-            0;
+    final rejectionReason = (event['approval_rejection_reason'] ?? '')
+      .toString()
+      .trim();
 
     return Card(
       color: AppTheme.surface,
@@ -430,102 +455,143 @@ class _AdminEventEventsPageState
           }
         },
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      _eventName(event),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 88,
+                      height: 104,
+                      child: image.isEmpty
+                          ? _eventImagePlaceholder()
+                          : Image.network(
+                              image,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  _eventImagePlaceholder(),
+                            ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _buildStatus(status),
-                ],
-              ),
-
-              if (isCancelled || isDeleted) ...[
-                const SizedBox(height: 9),
-                Text(
-                  isDeleted
-                      ? 'EVENT DIHAPUS'
-                      : 'EVENT DIBATALKAN',
-                  style: const TextStyle(
-                    color: Colors.redAccent,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppTheme.text,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        _buildStatus(status),
+                        if (status == 'rejected' &&
+                            rejectionReason.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Alasan: $rejectionReason',
+                            style: const TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                        if (isCancelled || isDeleted) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            isDeleted
+                                ? 'EVENT DIHAPUS'
+                                : 'EVENT DIBATALKAN',
+                            style: const TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        _buildInfoRow(
+                          icon: Icons.location_on_outlined,
+                          text: location,
+                        ),
+                        const SizedBox(height: 7),
+                        _buildInfoRow(
+                          icon: Icons.calendar_month_outlined,
+                          text: dateRange,
+                        ),
+                        const SizedBox(height: 9),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.confirmation_number_outlined,
+                              size: 17,
+                              color: AppTheme.secondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Jangkauan Harga',
+                                    style: TextStyle(
+                                      color: AppTheme.textSecondary,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    ticketPriceRange,
+                                    style: const TextStyle(
+                                      color: AppTheme.secondary,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
               ],
-
-              const SizedBox(height: 14),
-
-              _buildInfoRow(
-                icon: Icons.location_on_outlined,
-                text: _eventLocation(event),
               ),
 
-              const SizedBox(height: 9),
-
-              _buildInfoRow(
-                icon: Icons.calendar_month_outlined,
-                text: _eventDate(event),
+              Divider(
+                height: 26,
+                color: AppTheme.border.withValues(alpha: 0.8),
               ),
-
-              const SizedBox(height: 9),
-
-              _buildInfoRow(
-                icon: Icons.confirmation_number_outlined,
-                text: 'Harga tiket: ${_ticketPriceRange(event)}',
-              ),
-
-              if (ticketCount > 0) ...[
-                const SizedBox(height: 9),
-                _buildInfoRow(
-                  icon: Icons.category_outlined,
-                  text: '$ticketCount kelas tiket',
-                ),
-              ],
-
-              const SizedBox(height: 14),
-
-              const Divider(
-                color: Colors.white12,
-                height: 1,
-              ),
-
-              const SizedBox(height: 10),
-
               Row(
                 children: [
                   const Icon(
                     Icons.visibility_outlined,
-                    color: Colors.white54,
+                    color: AppTheme.textSecondary,
                     size: 17,
                   ),
                   const SizedBox(width: 7),
                   const Expanded(
                     child: Text(
-                      'Lihat detail event dan kelas tiket',
+                      'Lihat detail event',
                       style: TextStyle(
-                        color: Colors.white70,
+                        color: AppTheme.textSecondary,
                         fontSize: 12,
                       ),
                     ),
                   ),
                   Icon(
                     Icons.chevron_right,
-                    color: AppTheme.primary,
+                    color: AppTheme.secondary,
                   ),
                 ],
               ),
