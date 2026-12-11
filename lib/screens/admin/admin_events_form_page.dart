@@ -1,13 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../api_service.dart';
 import '../../core/app_colors.dart';
-
-import 'package:flutter/services.dart';
-
 import '../../core/rupiah_input_formatter.dart';
 
 class _TicketClassInput {
@@ -314,8 +312,10 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
   String _timeLabel(TimeOfDay? time) {
     if (time == null) return 'Pilih waktu';
 
-    return MaterialLocalizations.of(context)
-        .formatTimeOfDay(time, alwaysUse24HourFormat: true);
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      time,
+      alwaysUse24HourFormat: true,
+    );
   }
 
   Future<void> _pickEventImage() async {
@@ -371,13 +371,21 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
     Widget preview;
 
     if (_selectedImage != null) {
-      preview = Image.file(
-        File(_selectedImage!.path),
-        width: double.infinity,
-        height: 190,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _posterPlaceholder(),
-      );
+      preview = kIsWeb
+          ? Image.network(
+              _selectedImage!.path,
+              width: double.infinity,
+              height: 190,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _posterPlaceholder(),
+            )
+          : Image.file(
+              File(_selectedImage!.path),
+              width: double.infinity,
+              height: 190,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _posterPlaceholder(),
+            );
     } else if (existingUrl.isNotEmpty) {
       preview = Image.network(
         existingUrl,
@@ -562,8 +570,8 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
   Future<void> _pickEndTime() async {
     final picked = await showTimePicker(
       context: context,
-      initialTime: _selectedEndTime ?? const TimeOfDay(hour: 19, minute: 0),
       initialEntryMode: TimePickerEntryMode.input,
+      initialTime: _selectedEndTime ?? const TimeOfDay(hour: 21, minute: 0),
       helpText: 'Pilih waktu selesai event',
       cancelText: 'Batal',
       confirmText: 'Pilih',
@@ -585,14 +593,6 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
       return '$label wajib diisi.';
     }
 
-    return null;
-  }
-
-  String? _ticketPriceValidator(String? value) {
-    final price = RupiahInputFormatter.tryParse(value ?? '');
-    if (price == null) {
-      return 'Masukkan harga yang valid.';
-    }
     return null;
   }
 
@@ -628,6 +628,16 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
 
     if (duplicates > 1) {
       return 'Nama kelas tiket tidak boleh duplikat.';
+    }
+
+    return null;
+  }
+
+  String? _ticketPriceValidator(String? value) {
+    final price = RupiahInputFormatter.tryParse(value ?? '');
+
+    if (price == null) {
+      return 'Masukkan harga yang valid.';
     }
 
     return null;
@@ -748,7 +758,7 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
 
       if (_selectedImage != null) {
         imageUrl = await ApiService.uploadEventImage(
-          File(_selectedImage!.path),
+          await _selectedImage!.readAsBytes(),
         );
       }
 
@@ -785,9 +795,7 @@ class _AdminEventsFormPageState extends State<AdminEventsFormPage> {
         payload['ticket_classes'] = _ticketClasses.map((ticket) {
           return {
             'name': ticket.nameController.text.trim(),
-            'price': RupiahInputFormatter.tryParse(
-              ticket.priceController.text,
-            )!,
+            'price': RupiahInputFormatter.tryParse(ticket.priceController.text)!,
             'available_tickets': int.parse(ticket.stockController.text.trim()),
           };
         }).toList();
