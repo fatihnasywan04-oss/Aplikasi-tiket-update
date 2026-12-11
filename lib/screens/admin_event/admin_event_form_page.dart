@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -370,13 +371,21 @@ class _AdminEventFormPageState extends State<AdminEventFormPage> {
     Widget preview;
 
     if (_selectedImage != null) {
-      preview = Image.file(
-        File(_selectedImage!.path),
-        width: double.infinity,
-        height: 190,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _posterPlaceholder(),
-      );
+      preview = kIsWeb
+          ? Image.network(
+              _selectedImage!.path,
+              width: double.infinity,
+              height: 190,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _posterPlaceholder(),
+            )
+          : Image.file(
+              File(_selectedImage!.path),
+              width: double.infinity,
+              height: 190,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _posterPlaceholder(),
+            );
     } else if (existingUrl.isNotEmpty) {
       preview = Image.network(
         existingUrl,
@@ -749,7 +758,7 @@ class _AdminEventFormPageState extends State<AdminEventFormPage> {
 
       if (_selectedImage != null) {
         imageUrl = await ApiService.uploadEventImage(
-          File(_selectedImage!.path),
+          await _selectedImage!.readAsBytes(),
         );
       }
 
