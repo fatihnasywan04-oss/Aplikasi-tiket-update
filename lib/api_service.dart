@@ -674,14 +674,8 @@ class ApiService {
     return payload;
   }
 
-  static Future<String> uploadEventImage(File imageFile) async {
-    if (!await imageFile.exists()) {
-      throw Exception('File poster tidak ditemukan.');
-    }
-
+  static Future<String> uploadEventImage(Uint8List originalBytes) async {
     try {
-      final originalBytes = await imageFile.readAsBytes();
-
       if (originalBytes.isEmpty) {
         throw Exception('File poster kosong.');
       }
@@ -783,10 +777,6 @@ class ApiService {
       }
       throw Exception(
         'Terjadi masalah jaringan saat mengunggah poster.',
-      );
-    } on FileSystemException {
-      throw Exception(
-        'File poster tidak dapat dibaca. Pilih gambar lain.',
       );
     }
   }
