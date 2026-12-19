@@ -25,6 +25,7 @@ class _AdminEventReportsPageState
   bool _exporting = false;
   String? _error;
 
+  bool _isActivePartner = false;
   List<Map<String, dynamic>> _reports = [];
 
   int _totalEvents = 0;
@@ -40,6 +41,12 @@ class _AdminEventReportsPageState
     _loadReports();
   }
 
+  bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    final text = value?.toString().trim().toLowerCase();
+    return text == 'true' || text == '1';
+  }
+
   int _toInt(dynamic value) {
     if (value is int) return value;
     if (value is num) return value.toInt();
@@ -53,6 +60,23 @@ class _AdminEventReportsPageState
           value.toString().replaceAll(',', ''),
         ) ??
         0;
+  }
+
+  double get _defaultFeeRate => _isActivePartner ? 0.025 : 0.05;
+
+  double _getFeeRate(Map<String, dynamic> report) {
+    final raw = report['applied_fee_rate'];
+    if (raw == null) return _defaultFeeRate;
+    final parsed = _toDouble(raw);
+    return parsed > 0 ? parsed : _defaultFeeRate;
+  }
+
+  String _formatPercent(double ratio) {
+    final pct = ratio * 100;
+    if ((pct - pct.roundToDouble()).abs() < 0.001) {
+      return '${pct.round()}%';
+    }
+    return '${pct.toStringAsFixed(1).replaceAll('.', ',')}%';
   }
 
   String _readValue(
@@ -97,7 +121,24 @@ class _AdminEventReportsPageState
     });
 
     try {
-      final response = await ApiService.getOrganizerEventReports();
+      final results = await Future.wait([
+        ApiService.getOrganizerEventReports(),
+        ApiService.getMe().catchError((_) => <String, dynamic>{}),
+      ]);
+
+      final response = results[0];
+      final me = results[1];
+
+      final isPartnerFlag = _parseBool(me['is_partner']);
+      final rawPartnerUntil = me['partner_until']?.toString().trim();
+      final partnerUntil =
+          (rawPartnerUntil != null && rawPartnerUntil.isNotEmpty)
+              ? DateTime.tryParse(rawPartnerUntil)?.toUtc()
+              : null;
+      final isActivePartner = isPartnerFlag &&
+          (partnerUntil == null ||
+              partnerUntil.isAfter(DateTime.now().toUtc()));
+
       final rawReports = response['reports'];
       final reports = <Map<String, dynamic>>[];
 
@@ -112,6 +153,7 @@ class _AdminEventReportsPageState
       if (!mounted) return;
 
       setState(() {
+        _isActivePartner = isActivePartner;
         _reports = reports;
         _totalEvents = _toInt(response['total_events']);
         _totalOrders = _toInt(response['total_paid_orders']);
@@ -203,6 +245,9 @@ class _AdminEventReportsPageState
       buffer.writeln(
         '<Row><Cell><Data ss:Type="String">Tanggal Ekspor: ${_escapeXml(printedAt)}</Data></Cell></Row>',
       );
+      buffer.writeln(
+        '<Row><Cell><Data ss:Type="String">Status Akun: ${_isActivePartner ? "Mitra (Biaya 2,5%)" : "Reguler (Biaya 5%)"}</Data></Cell></Row>',
+      );
       buffer.writeln('<Row></Row>');
 
       buffer.writeln(
@@ -225,11 +270,11 @@ class _AdminEventReportsPageState
         '<Cell ss:StyleID="Currency"><Data ss:Type="Number">${_totalRevenue.round()}</Data></Cell></Row>',
       );
       buffer.writeln(
-        '<Row><Cell><Data ss:Type="String">Biaya Platform 5% (Rp)</Data></Cell>'
+        '<Row><Cell><Data ss:Type="String">Total Biaya Platform (Rp)</Data></Cell>'
         '<Cell ss:StyleID="Currency"><Data ss:Type="Number">${_totalFee.round()}</Data></Cell></Row>',
       );
       buffer.writeln(
-        '<Row><Cell><Data ss:Type="String">Pendapatan Bersih 95% (Rp)</Data></Cell>'
+        '<Row><Cell><Data ss:Type="String">Total Pendapatan Bersih (Rp)</Data></Cell>'
         '<Cell ss:StyleID="Currency"><Data ss:Type="Number">${_totalNet.round()}</Data></Cell></Row>',
       );
       buffer.writeln('<Row></Row>');
@@ -241,8 +286,9 @@ class _AdminEventReportsPageState
         'Pesanan Lunas',
         'Tiket Terjual',
         'Total Omzet (Rp)',
-        'Biaya Platform 5% (Rp)',
-        'Pendapatan Bersih 95% (Rp)',
+        'Tarif Biaya',
+        'Biaya Platform (Rp)',
+        'Pendapatan Bersih (Rp)',
       ];
 
       buffer.writeln('<Row>');
@@ -268,6 +314,7 @@ class _AdminEventReportsPageState
           report['tickets_sold'] ?? report['ticket_count'],
         );
         final sales = _toDouble(report['total_sales']).round();
+        final feeRate = _getFeeRate(report);
         final fee = _toDouble(report['platform_fee']).round();
         final net = _toDouble(report['net_income']).round();
 
@@ -283,6 +330,9 @@ class _AdminEventReportsPageState
         buffer.writeln('<Cell><Data ss:Type="Number">$tickets</Data></Cell>');
         buffer.writeln(
           '<Cell ss:StyleID="Currency"><Data ss:Type="Number">$sales</Data></Cell>',
+        );
+        buffer.writeln(
+          '<Cell><Data ss:Type="String">${_formatPercent(feeRate)}</Data></Cell>',
         );
         buffer.writeln(
           '<Cell ss:StyleID="Currency"><Data ss:Type="Number">$fee</Data></Cell>',
@@ -349,8 +399,9 @@ class _AdminEventReportsPageState
         'Lunas',
         'Tiket',
         'Total Omzet',
-        'Biaya 5%',
-        'Bersih 95%',
+        'Tarif',
+        'Biaya Platform',
+        'Pendapatan Bersih',
       ];
 
       final tableData = List<List<String>>.generate(_reports.length, (i) {
@@ -360,6 +411,7 @@ class _AdminEventReportsPageState
           ['event_name', 'event_title', 'title', 'name'],
           fallback: 'Tanpa nama',
         );
+        final feeRate = _getFeeRate(report);
 
         return [
           '${i + 1}',
@@ -368,6 +420,7 @@ class _AdminEventReportsPageState
           '${_toInt(report['paid_order_count'] ?? report['order_count'])}',
           '${_toInt(report['tickets_sold'] ?? report['ticket_count'])}',
           _formatRupiah(_toDouble(report['total_sales'])),
+          _formatPercent(feeRate),
           _formatRupiah(_toDouble(report['platform_fee'])),
           _formatRupiah(_toDouble(report['net_income'])),
         ];
@@ -387,7 +440,7 @@ class _AdminEventReportsPageState
             ),
             pw.SizedBox(height: 4),
             pw.Text(
-              'Dicetak pada: $printedAt',
+              'Dicetak pada: $printedAt | Status Akun: ${_isActivePartner ? "Mitra (Biaya 2,5%)" : "Reguler (Biaya 5%)"}',
               style: const pw.TextStyle(
                 fontSize: 10,
                 color: PdfColors.grey700,
@@ -408,7 +461,7 @@ class _AdminEventReportsPageState
                   _pdfMetric('Pesanan Lunas', '$_totalOrders'),
                   _pdfMetric('Tiket Terjual', '$_totalTickets'),
                   _pdfMetric('Total Omzet', _formatRupiah(_totalRevenue)),
-                  _pdfMetric('Biaya Platform (5%)', _formatRupiah(_totalFee)),
+                  _pdfMetric('Biaya Platform', _formatRupiah(_totalFee)),
                   _pdfMetric('Pendapatan Bersih', _formatRupiah(_totalNet)),
                 ],
               ),
@@ -432,16 +485,16 @@ class _AdminEventReportsPageState
                 headers: tableHeaders,
                 data: tableData,
                 headerStyle: pw.TextStyle(
-                  fontSize: 9,
+                  fontSize: 8.5,
                   fontWeight: pw.FontWeight.bold,
                   color: PdfColors.white,
                 ),
                 headerDecoration: const pw.BoxDecoration(
                   color: PdfColors.blueGrey900,
                 ),
-                cellStyle: const pw.TextStyle(fontSize: 8.5),
+                cellStyle: const pw.TextStyle(fontSize: 8),
                 cellPadding: const pw.EdgeInsets.symmetric(
-                  horizontal: 6,
+                  horizontal: 5,
                   vertical: 5,
                 ),
                 oddRowDecoration: const pw.BoxDecoration(
@@ -455,7 +508,7 @@ class _AdminEventReportsPageState
             pw.SizedBox(height: 12),
             pw.Text(
               '* Pendapatan dihitung dari pesanan berstatus lunas. '
-              'Biaya platform 5% dipotong dari total omzet masing-masing event.',
+              'Tarif biaya platform menyesuaikan status paket penyelenggara saat event disetujui (5% reguler atau 2,5% mitra).',
               style: const pw.TextStyle(
                 fontSize: 8.5,
                 color: PdfColors.grey700,
@@ -613,6 +666,11 @@ class _AdminEventReportsPageState
     final fee = _toDouble(report['platform_fee']);
     final netIncome = _toDouble(report['net_income']);
 
+    final feeRate = _getFeeRate(report);
+    final netRate = 1.0 - feeRate;
+    final isPartnerRate = feeRate <= 0.025;
+    final feePercentLabel = _formatPercent(feeRate);
+
     return Card(
       color: AppTheme.surface,
       margin: const EdgeInsets.only(bottom: 14),
@@ -636,6 +694,27 @@ class _AdminEventReportsPageState
                     ),
                   ),
                 ),
+                if (isPartnerRate) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text(
+                      'Mitra',
+                      style: TextStyle(
+                        color: Colors.amber,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -670,7 +749,7 @@ class _AdminEventReportsPageState
               _formatRupiah(revenue),
             ),
             _detailRow(
-              'Biaya Platform (5%)',
+              'Biaya Platform ($feePercentLabel)',
               _formatRupiah(fee),
             ),
             const Divider(
@@ -678,7 +757,7 @@ class _AdminEventReportsPageState
               height: 22,
             ),
             _detailRow(
-              'Pendapatan Bersih (95%)',
+              'Pendapatan Bersih',
               _formatRupiah(netIncome),
               highlight: true,
             ),
@@ -723,18 +802,13 @@ class _AdminEventReportsPageState
   }
 
   Widget _buildReportContent() {
+    final defaultFeeLabel = _formatPercent(_defaultFeeRate);
+    final defaultNetLabel = _formatPercent(1.0 - _defaultFeeRate);
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'Ringkasan Laporan',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
         const SizedBox(height: 12),
         _summaryPairRow(
           _summaryCard(
@@ -766,7 +840,7 @@ class _AdminEventReportsPageState
         ),
         _summaryPairRow(
           _summaryCard(
-            'Biaya Platform (5%)',
+            'Total Biaya Platform',
             _formatRupiah(_totalFee),
             Icons.percent,
             compact: true,
