@@ -13,11 +13,26 @@ class AdminEventDrawerPage extends StatefulWidget {
 
 class _AdminEventDrawerPageState extends State<AdminEventDrawerPage> {
   String _accountName = 'Admin Event';
+  bool _isPartner = false;
+  DateTime? _partnerUntil;
+  bool _partnershipLoaded = false;
 
   @override
   void initState() {
     super.initState();
     _loadAccountInfo();
+  }
+
+  bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    final text = value?.toString().trim().toLowerCase();
+    return text == 'true' || text == '1';
+  }
+
+  bool get _isActivePartner {
+    if (!_isPartner) return false;
+    if (_partnerUntil == null) return true;
+    return _partnerUntil!.isAfter(DateTime.now().toUtc());
   }
 
   Future<void> _loadAccountInfo() async {
@@ -29,10 +44,22 @@ class _AdminEventDrawerPageState extends State<AdminEventDrawerPage> {
     try {
       final me = await ApiService.getMe();
       final freshName = (me['name'] ?? me['username'])?.toString().trim();
+      final isPartner = _parseBool(me['is_partner']);
+      final rawPartnerUntil = me['partner_until']?.toString().trim();
+      final partnerUntil =
+          (rawPartnerUntil != null && rawPartnerUntil.isNotEmpty)
+              ? DateTime.tryParse(rawPartnerUntil)?.toUtc()
+              : null;
 
-      if (freshName != null && freshName.isNotEmpty && mounted) {
-        setState(() => _accountName = freshName);
-      }
+      if (!mounted) return;
+      setState(() {
+        if (freshName != null && freshName.isNotEmpty) {
+          _accountName = freshName;
+        }
+        _isPartner = isPartner;
+        _partnerUntil = partnerUntil;
+        _partnershipLoaded = true;
+      });
     } catch (_) {
       // Pertahankan nama dari SharedPreferences atau fallback jika gagal memuat.
     }
@@ -130,6 +157,59 @@ class _AdminEventDrawerPageState extends State<AdminEventDrawerPage> {
         builder: (_) => const LoginPage(),
       ),
       (route) => false,
+    );
+  }
+
+  // ============================================================
+  // BADGE STATUS MITRA
+  // ============================================================
+
+  Widget _buildPartnershipBadge() {
+    if (!_partnershipLoaded) {
+      return const SizedBox.shrink();
+    }
+
+    final isActive = _isActivePartner;
+    final badgeColor = isActive ? Colors.amber : Colors.white54;
+    final bgColor = isActive
+        ? Colors.amber.withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.08);
+    final label = isActive ? 'Mitra' : 'Reguler';
+
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: 3,
+      ),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: badgeColor.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isActive
+                ? Icons.verified_rounded
+                : Icons.person_outline_rounded,
+            size: 13,
+            color: badgeColor,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: badgeColor,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -250,6 +330,7 @@ class _AdminEventDrawerPageState extends State<AdminEventDrawerPage> {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
+                        _buildPartnershipBadge(),
                       ],
                     ),
                   ),
