@@ -71,8 +71,7 @@ class ApiService {
     return _authHeaders();
   }
 
-  static Future<Map<String, String>>
-      _eventManagementHeaders() async {
+  static Future<Map<String, String>> _eventManagementHeaders() async {
     if (!await isAdminOrEventAdmin()) {
       throw Exception(
         'Fitur ini hanya dapat digunakan oleh Admin atau Admin Event.',
@@ -266,7 +265,21 @@ class ApiService {
     );
   }
 
- static Future<void> _delete(
+  static Future<dynamic> _patch(
+    String path, {
+    required Map<String, String> headers,
+    required Map<String, dynamic> body,
+  }) async {
+    return _request<dynamic>(
+      () => http.patch(
+        Uri.parse('$baseUrl$path'),
+        headers: headers,
+        body: jsonEncode(body),
+      ),
+    );
+  }
+
+  static Future<void> _delete(
     String path, {
     required Map<String, String> headers,
     Object? body,
@@ -601,8 +614,7 @@ class ApiService {
         );
       }
 
-      final normalizedTicketClasses =
-          <Map<String, dynamic>>[];
+      final normalizedTicketClasses = <Map<String, dynamic>>[];
 
       final usedNames = <String>{};
 
@@ -846,7 +858,7 @@ class ApiService {
     );
   }
 
-static Future<void> deleteEvent(
+  static Future<void> deleteEvent(
     int eventId, {
     String? reason,
   }) async {
@@ -1238,8 +1250,7 @@ static Future<void> deleteEvent(
     );
   }
 
-  static Future<List<Map<String, dynamic>>>
-      getOrganizerPayments() async {
+  static Future<List<Map<String, dynamic>>> getOrganizerPayments() async {
     return _list(
       await _get(
         '/admin/payments',
@@ -1284,11 +1295,10 @@ static Future<void> deleteEvent(
   }
 
   // ============================================================
-  // ADMIN EVENT APPLICATIONS
+  // ADMIN EVENT APPLICATIONS & PARTNERSHIP
   // ============================================================
 
-  static Future<List<Map<String, dynamic>>>
-      getAdminEventApplications() async {
+  static Future<List<Map<String, dynamic>>> getAdminEventApplications() async {
     return _list(
       await _get(
         '/admin/admin-event-applications',
@@ -1329,6 +1339,31 @@ static Future<void> deleteEvent(
     return _unwrapMap(
       await _post(
         '/admin/admin-event-applications/$userId/review',
+        headers: await _adminHeaders(),
+        body: body,
+      ),
+    );
+  }
+
+  static Future<Map<String, dynamic>> updateAdminEventPartnership({
+    required int userId,
+    required bool isPartner,
+    DateTime? partnerUntil,
+  }) async {
+    if (userId <= 0) {
+      throw Exception('ID pengguna tidak valid.');
+    }
+
+    final body = <String, dynamic>{
+      'is_partner': isPartner,
+      'partner_until': isPartner && partnerUntil != null
+          ? partnerUntil.toUtc().toIso8601String()
+          : null,
+    };
+
+    return _unwrapMap(
+      await _patch(
+        '/admin/admin-events/$userId/partnership',
         headers: await _adminHeaders(),
         body: body,
       ),
@@ -1423,8 +1458,7 @@ static Future<void> deleteEvent(
     );
   }
 
-  static Future<List<Map<String, dynamic>>>
-      getEventUpdateRequests() async {
+  static Future<List<Map<String, dynamic>>> getEventUpdateRequests() async {
     return _list(
       await _get(
         '/events/admin/update-requests',
@@ -1471,8 +1505,7 @@ static Future<void> deleteEvent(
     );
   }
 
-  static Future<List<Map<String, dynamic>>>
-      getEventDeletionRequests() async {
+  static Future<List<Map<String, dynamic>>> getEventDeletionRequests() async {
     return _list(
       await _get(
         '/events/admin/deletion-requests',
@@ -1518,6 +1551,7 @@ static Future<void> deleteEvent(
       ),
     );
   }
+
   static Future<List<Map<String, dynamic>>> getMyRequests() async {
     return _list(
       await _get(
@@ -1528,11 +1562,11 @@ static Future<void> deleteEvent(
   }
 
   static Future<Map<String, dynamic>> getOrganizerEventReports() async {
-  return _unwrapMap(
-    await _get(
-      '/admin/reports/events',
-      headers: await _authHeaders(),
-    ),
-  );
-}
+    return _unwrapMap(
+      await _get(
+        '/admin/reports/events',
+        headers: await _authHeaders(),
+      ),
+    );
+  }
 }
