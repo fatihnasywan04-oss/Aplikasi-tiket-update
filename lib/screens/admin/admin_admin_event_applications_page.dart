@@ -166,7 +166,7 @@ class _AdminAdminEventApplicationsPageState
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text(
-                        'Aktifkan Paket Mitra (Fee 2,5%)',
+                        'Aktifkan Paket Mitra',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 14,
@@ -640,7 +640,7 @@ class _AdminAdminEventApplicationsPageState
                       Icon(
                         isPartnerActive
                             ? Icons.verified_rounded
-                            : Icons.percent_rounded,
+                            : Icons.person_outline,
                         size: 14,
                         color: isPartnerActive
                             ? Colors.amber.shade800
@@ -649,10 +649,10 @@ class _AdminAdminEventApplicationsPageState
                       const SizedBox(width: 5),
                       Text(
                         isPartnerActive
-                            ? 'Mitra (Fee 2,5%)'
+                            ? 'Mitra'
                             : (isFlaggedPartner
-                                ? 'Mitra Kedaluwarsa (Fee 5%)'
-                                : 'Reguler (Fee 5%)'),
+                                ? 'Mitra Kedaluwarsa'
+                                : 'Reguler'),
                         style: TextStyle(
                           color: isPartnerActive
                               ? Colors.amber.shade900
