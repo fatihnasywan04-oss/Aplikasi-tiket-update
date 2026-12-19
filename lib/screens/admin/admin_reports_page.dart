@@ -61,6 +61,21 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
     return num.tryParse(normalized) ?? 0;
   }
 
+  double _getFeeRate(Map<String, dynamic> report) {
+    final raw = report['applied_fee_rate'];
+    if (raw == null) return 0.05;
+    final parsed = _toNumber(raw).toDouble();
+    return parsed > 0 ? parsed : 0.05;
+  }
+
+  String _formatPercent(double ratio) {
+    final pct = ratio * 100;
+    if ((pct - pct.roundToDouble()).abs() < 0.001) {
+      return '${pct.round()}%';
+    }
+    return '${pct.toStringAsFixed(1).replaceAll('.', ',')}%';
+  }
+
   DateTime? _parseDate(dynamic value) {
     if (value == null) return null;
 
@@ -361,7 +376,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
         '<Cell ss:StyleID="Currency"><Data ss:Type="Number">${_totalSales.round()}</Data></Cell></Row>',
       );
       buffer.writeln(
-        '<Row><Cell><Data ss:Type="String">Pendapatan Komisi Platform (5%)</Data></Cell>'
+        '<Row><Cell><Data ss:Type="String">Total Pendapatan Komisi Platform</Data></Cell>'
         '<Cell ss:StyleID="Currency"><Data ss:Type="Number">${_totalPlatformFee.round()}</Data></Cell></Row>',
       );
       buffer.writeln('<Row></Row>');
@@ -375,8 +390,9 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
         'Pesanan Lunas',
         'Tiket Terjual',
         'Total Penjualan (Rp)',
-        'Komisi Platform 5% (Rp)',
-        'Pendapatan Bersih Penyelenggara 95% (Rp)',
+        'Tarif Komisi',
+        'Komisi Platform (Rp)',
+        'Pendapatan Bersih Penyelenggara (Rp)',
       ];
 
       buffer.writeln('<Row>');
@@ -412,6 +428,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
         final orders = _toInt(report['paid_order_count']);
         final tickets = _toInt(report['tickets_sold']);
         final sales = _toNumber(report['total_sales']).round();
+        final feeRate = _getFeeRate(report);
         final fee = _toNumber(report['platform_fee']).round();
         final net = _toNumber(report['net_income']).round();
 
@@ -430,6 +447,9 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
         buffer.writeln('<Cell><Data ss:Type="Number">$tickets</Data></Cell>');
         buffer.writeln(
           '<Cell ss:StyleID="Currency"><Data ss:Type="Number">$sales</Data></Cell>',
+        );
+        buffer.writeln(
+          '<Cell><Data ss:Type="String">${_formatPercent(feeRate)}</Data></Cell>',
         );
         buffer.writeln(
           '<Cell ss:StyleID="Currency"><Data ss:Type="Number">$fee</Data></Cell>',
@@ -497,8 +517,9 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
         'Lunas',
         'Tiket',
         'Total Penjualan',
-        'Komisi 5%',
-        'Bersih 95%',
+        'Tarif',
+        'Komisi',
+        'Pendapatan Bersih',
       ];
 
       final tableData = List<List<String>>.generate(_reports.length, (i) {
@@ -521,6 +542,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
         final organizer = creatorRole == 'admin'
             ? '$creatorName (Super Admin)'
             : creatorName;
+        final feeRate = _getFeeRate(report);
 
         return [
           '${i + 1}',
@@ -530,6 +552,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
           '${_toInt(report['paid_order_count'])}',
           '${_toInt(report['tickets_sold'])}',
           _formatCurrency(_toNumber(report['total_sales'])),
+          _formatPercent(feeRate),
           _formatCurrency(_toNumber(report['platform_fee'])),
           _formatCurrency(_toNumber(report['net_income'])),
         ];
@@ -574,7 +597,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                     _formatCurrency(_totalSales),
                   ),
                   _pdfMetric(
-                    'Komisi Platform (5%)',
+                    'Total Komisi Platform',
                     _formatCurrency(_totalPlatformFee),
                   ),
                 ],
@@ -599,16 +622,16 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                 headers: tableHeaders,
                 data: tableData,
                 headerStyle: pw.TextStyle(
-                  fontSize: 9,
+                  fontSize: 8.5,
                   fontWeight: pw.FontWeight.bold,
                   color: PdfColors.white,
                 ),
                 headerDecoration: const pw.BoxDecoration(
                   color: PdfColors.blueGrey900,
                 ),
-                cellStyle: const pw.TextStyle(fontSize: 8.5),
+                cellStyle: const pw.TextStyle(fontSize: 8),
                 cellPadding: const pw.EdgeInsets.symmetric(
-                  horizontal: 6,
+                  horizontal: 5,
                   vertical: 5,
                 ),
                 oddRowDecoration: const pw.BoxDecoration(
@@ -621,8 +644,8 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
               ),
             pw.SizedBox(height: 12),
             pw.Text(
-              'Catatan: Komisi platform sebesar 5% dihitung dari total penjualan lunas masing-masing event, '
-              'sedangkan 95% merupakan pendapatan bersih penyelenggara.',
+              'Catatan: Tarif komisi platform adalah 5% untuk penyelenggara reguler dan 2,5% untuk penyelenggara mitra resmi, '
+              'dihitung dari total penjualan lunas masing-masing event.',
               style: const pw.TextStyle(
                 fontSize: 8.5,
                 color: PdfColors.grey700,
@@ -833,63 +856,126 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
   // ============================================================
 
   Widget _buildSummary() {
-    return Container(
-      padding: const EdgeInsets.all(19),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.border,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(
-                Icons.analytics_outlined,
-                color: AppColors.gold,
-                size: 21,
-              ),
-              SizedBox(width: 9),
-              Text(
-                'Ringkasan Transaksi Platform',
-                style: TextStyle(
-                  color: AppColors.text,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          _summaryRow(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _summaryPairRow(
+          _summaryCard(
             'Total event tercatat',
             '$_totalEvents event',
+            Icons.event,
+            compact: true,
           ),
-          const SizedBox(height: 13),
-          _summaryRow(
+          _summaryCard(
             'Total pesanan lunas',
             '$_totalOrders pesanan',
+            Icons.receipt_long,
+            compact: true,
           ),
-          const SizedBox(height: 13),
-          _summaryRow(
+        ),
+        _summaryPairRow(
+          _summaryCard(
             'Total tiket terjual',
             '$_totalTickets tiket',
+            Icons.confirmation_number,
+            compact: true,
           ),
-          const SizedBox(height: 13),
-          _summaryRow(
+          _summaryCard(
             'Total nilai transaksi (GMV)',
             _formatCurrency(_totalSales),
+            Icons.account_balance_wallet,
+            compact: true,
           ),
-          const SizedBox(height: 13),
-          _summaryRow(
-            'Pendapatan komisi platform (5%)',
-            _formatCurrency(_totalPlatformFee),
-            valueColor: AppColors.gold,
-          ),
-        ],
+        ),
+        _summaryCard(
+          'Total pendapatan komisi platform',
+          _formatCurrency(_totalPlatformFee),
+          Icons.percent,
+          valueColor: AppColors.gold,
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // SUMMARY CARDS (2 KOLOM & FULL WIDTH)
+  // ============================================================
+
+  Widget _summaryCard(
+    String title,
+    String value,
+    IconData icon, {
+    bool compact = false,
+    Color? valueColor,
+  }) {
+    return Card(
+      color: AppColors.surface,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 16,
+          vertical: compact ? 14 : 16,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: AppColors.gold,
+              size: compact ? 24 : 30,
+            ),
+            SizedBox(width: compact ? 10 : 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: valueColor ?? AppColors.text,
+                        fontSize: compact ? 15 : 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryPairRow(Widget left, Widget right) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: left),
+            const SizedBox(width: 10),
+            Expanded(child: right),
+          ],
+        ),
       ),
     );
   }
@@ -949,6 +1035,12 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
     final netIncome = _toNumber(
       report['net_income'],
     );
+
+    final feeRate = _getFeeRate(report);
+    final netRate = 1.0 - feeRate;
+    final isPartnerRate = feeRate <= 0.025;
+    final feePercentLabel = _formatPercent(feeRate);
+    final netPercentLabel = _formatPercent(netRate);
 
     final orderCount = _toInt(
       report['paid_order_count'],
@@ -1051,6 +1143,27 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                   ],
                 ),
               ),
+              if (isPartnerRate) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'Mitra',
+                    style: TextStyle(
+                      color: AppColors.gold,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               const Icon(
                 Icons.check_circle_rounded,
                 color: AppColors.success,
@@ -1081,7 +1194,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
           ),
           const SizedBox(height: 11),
           _summaryRow(
-            'Komisi platform (5%)',
+            'Komisi platform ($feePercentLabel)',
             _formatCurrency(platformFee),
             valueColor: AppColors.gold,
           ),
@@ -1095,10 +1208,10 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Pendapatan bersih penyelenggara (95%)',
-                    style: TextStyle(
+                    'Pendapatan bersih',
+                    style: const TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 11,
                     ),
