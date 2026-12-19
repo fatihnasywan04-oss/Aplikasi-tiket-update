@@ -25,6 +25,12 @@ class _AdminAdminEventApplicationsPageState
     _loadAccounts();
   }
 
+  int _getAccountId(Map<String, dynamic> account) {
+    final raw = account['user_id'] ?? account['id'];
+    if (raw is int) return raw;
+    return int.tryParse(raw?.toString() ?? '') ?? 0;
+  }
+
   String _getAccountName(Map<String, dynamic> account) {
     return (account['user_name'] ?? account['name'] ?? '-').toString();
   }
@@ -36,6 +42,18 @@ class _AdminAdminEventApplicationsPageState
   String? _getCreatedAt(Map<String, dynamic> account) {
     final value = account['created_at'];
     return value?.toString();
+  }
+
+  bool _hasActivePartnership(Map<String, dynamic> account) {
+    if (account['has_active_partnership'] == true) return true;
+    if (account['is_partner'] != true) return false;
+
+    final rawUntil = account['partner_until']?.toString();
+    if (rawUntil == null || rawUntil.trim().isEmpty) return true;
+
+    final parsed = DateTime.tryParse(rawUntil.trim());
+    if (parsed == null) return true;
+    return parsed.toUtc().isAfter(DateTime.now().toUtc());
   }
 
   String _formatDate(String? rawDate) {
@@ -52,6 +70,13 @@ class _AdminAdminEventApplicationsPageState
     final minute = wib.minute.toString().padLeft(2, '0');
 
     return '$day/$month/$year $hour:$minute WIB';
+  }
+
+  String _formatDateOnly(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final year = date.year.toString();
+    return '$day/$month/$year';
   }
 
   Future<void> _loadAccounts() async {
@@ -85,6 +110,243 @@ class _AdminAdminEventApplicationsPageState
       if (mounted) {
         setState(() {
           _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _showPartnershipDialog(Map<String, dynamic> account) async {
+    final userId = _getAccountId(account);
+    if (userId <= 0) {
+      _showMessage('ID akun tidak valid.', isError: true);
+      return;
+    }
+
+    final name = _getAccountName(account);
+    bool isPartner = account['is_partner'] == true;
+
+    DateTime? selectedUntil;
+    final rawUntil = account['partner_until']?.toString();
+    if (rawUntil != null && rawUntil.trim().isNotEmpty) {
+      final parsed = DateTime.tryParse(rawUntil.trim());
+      if (parsed != null) {
+        final wib = parsed.toUtc().add(const Duration(hours: 7));
+        selectedUntil = DateTime(wib.year, wib.month, wib.day);
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !_isSubmitting,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Pengaturan Kemitraan'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Penyelenggara: $name',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Mitra resmi mendapatkan potongan biaya platform khusus sebesar '
+                      '2,5% (tarif reguler 5%) untuk setiap event baru yang disetujui '
+                      'selama masa kemitraan aktif.',
+                      style: TextStyle(fontSize: 12.5, height: 1.4),
+                    ),
+                    const SizedBox(height: 16),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Aktifkan Paket Mitra (Fee 2,5%)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: Text(
+                        isPartner
+                            ? 'Status: Mitra Aktif (2,5%)'
+                            : 'Status: Reguler (5%)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isPartner ? Colors.amber.shade700 : Colors.grey,
+                        ),
+                      ),
+                      value: isPartner,
+                      onChanged: _isSubmitting
+                          ? null
+                          : (val) {
+                              setDialogState(() {
+                                isPartner = val;
+                                if (!val) {
+                                  selectedUntil = null;
+                                }
+                              });
+                            },
+                    ),
+                    if (isPartner) ...[
+                      const Divider(),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Masa Berlaku Kemitraan (Opsional)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        selectedUntil == null
+                            ? 'Berlaku tanpa batas waktu hingga dinonaktifkan.'
+                            : 'Berlaku sampai: ${_formatDateOnly(selectedUntil!)} (23:59 WIB)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _isSubmitting
+                                ? null
+                                : () async {
+                                    final now = DateTime.now();
+                                    final picked = await showDatePicker(
+                                      context: context,
+                                      initialDate: selectedUntil ??
+                                          now.add(const Duration(days: 30)),
+                                      firstDate: DateTime(
+                                        now.year,
+                                        now.month,
+                                        now.day,
+                                      ),
+                                      lastDate: DateTime(now.year + 5),
+                                    );
+                                    if (picked != null) {
+                                      setDialogState(() {
+                                        selectedUntil = picked;
+                                      });
+                                    }
+                                  },
+                            icon: const Icon(Icons.calendar_today, size: 16),
+                            label: Text(
+                              selectedUntil == null
+                                  ? 'Atur Tanggal Berakhir'
+                                  : 'Ubah Tanggal',
+                            ),
+                          ),
+                          if (selectedUntil != null)
+                            TextButton.icon(
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : () {
+                                      setDialogState(() {
+                                        selectedUntil = null;
+                                      });
+                                    },
+                              icon: const Icon(Icons.all_inclusive, size: 16),
+                              label: const Text('Tanpa Batas'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: _isSubmitting
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  onPressed: _isSubmitting
+                      ? null
+                      : () async {
+                          DateTime? utcDeadline;
+                          if (isPartner && selectedUntil != null) {
+                            // Akhir hari 23:59:59 WIB -> UTC (16:59:59 UTC)
+                            utcDeadline = DateTime.utc(
+                              selectedUntil!.year,
+                              selectedUntil!.month,
+                              selectedUntil!.day,
+                              16,
+                              59,
+                              59,
+                            );
+                          }
+
+                          await _savePartnership(
+                            userId: userId,
+                            isPartner: isPartner,
+                            partnerUntil: utcDeadline,
+                            dialogContext: dialogContext,
+                          );
+                        },
+                  child: Text(_isSubmitting ? 'Menyimpan...' : 'Simpan'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _savePartnership({
+    required int userId,
+    required bool isPartner,
+    required DateTime? partnerUntil,
+    required BuildContext dialogContext,
+  }) async {
+    if (_isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      await ApiService.updateAdminEventPartnership(
+        userId: userId,
+        isPartner: isPartner,
+        partnerUntil: partnerUntil,
+      );
+
+      if (!mounted) return;
+
+      if (dialogContext.mounted) {
+        Navigator.pop(dialogContext);
+      }
+
+      _showMessage(
+        isPartner
+            ? 'Paket kemitraan 2,5% berhasil diaktifkan.'
+            : 'Status akun dikembalikan ke paket reguler (5%).',
+      );
+      await _loadAccounts();
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
         });
       }
     }
@@ -283,10 +545,13 @@ class _AdminAdminEventApplicationsPageState
     );
   }
 
-Widget _buildAccountCard(Map<String, dynamic> account) {
+  Widget _buildAccountCard(Map<String, dynamic> account) {
     final name = _getAccountName(account);
     final email = _getAccountEmail(account);
     final createdAt = _getCreatedAt(account);
+    final isPartnerActive = _hasActivePartnership(account);
+    final isFlaggedPartner = account['is_partner'] == true;
+    final partnerUntil = account['partner_until']?.toString();
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
@@ -299,8 +564,17 @@ Widget _buildAccountCard(Map<String, dynamic> account) {
             Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: Colors.blue.shade50,
-                  child: const Icon(Icons.person_outline, color: Colors.blue),
+                  backgroundColor: isPartnerActive
+                      ? Colors.amber.shade100
+                      : Colors.blue.shade50,
+                  child: Icon(
+                    isPartnerActive
+                        ? Icons.workspace_premium_rounded
+                        : Icons.person_outline,
+                    color: isPartnerActive
+                        ? Colors.amber.shade800
+                        : Colors.blue,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -343,17 +617,90 @@ Widget _buildAccountCard(Map<String, dynamic> account) {
                 ),
               ],
             ),
-            if (createdAt != null && createdAt.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              const Divider(),
-              Text(
-                'Ditambahkan pada: ${_formatDate(createdAt)}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey.shade600,
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isPartnerActive
+                        ? Colors.amber.withValues(alpha: 0.16)
+                        : Colors.grey.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isPartnerActive
+                            ? Icons.verified_rounded
+                            : Icons.percent_rounded,
+                        size: 14,
+                        color: isPartnerActive
+                            ? Colors.amber.shade800
+                            : Colors.white,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        isPartnerActive
+                            ? 'Mitra (Fee 2,5%)'
+                            : (isFlaggedPartner
+                                ? 'Mitra Kedaluwarsa (Fee 5%)'
+                                : 'Reguler (Fee 5%)'),
+                        style: TextStyle(
+                          color: isPartnerActive
+                              ? Colors.amber.shade900
+                              : Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                if (isFlaggedPartner &&
+                    partnerUntil != null &&
+                    partnerUntil.trim().isNotEmpty)
+                  Text(
+                    's.d. ${_formatDate(partnerUntil)}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Divider(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    createdAt != null && createdAt.isNotEmpty
+                        ? 'Ditambahkan: ${_formatDate(createdAt)}'
+                        : '',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _isSubmitting
+                      ? null
+                      : () => _showPartnershipDialog(account),
+                  icon: const Icon(Icons.handshake_outlined, size: 16),
+                  label: const Text('Atur Kemitraan'),
+                ),
+              ],
+            ),
           ],
         ),
       ),
