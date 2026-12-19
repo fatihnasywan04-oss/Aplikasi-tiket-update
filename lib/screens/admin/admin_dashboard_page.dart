@@ -179,7 +179,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       ),
                       const SizedBox(height: 14),
                       _statCard(
-                        title: 'Pendapatan Komisi Platform (5%)',
+                        title: 'Pendapatan Komisi Platform',
                         value: _formatRupiah(_totalPlatformFee),
                         subtitle: 'Total transaksi (GMV): ${_formatRupiah(_totalSales)}',
                         icon: Icons.account_balance_wallet_outlined,
