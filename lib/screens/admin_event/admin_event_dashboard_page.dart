@@ -28,6 +28,12 @@ class _AdminEventDashboardPageState
     return num.tryParse(value.toString().trim()) ?? 0;
   }
 
+  bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    final text = value?.toString().trim().toLowerCase();
+    return text == 'true' || text == '1';
+  }
+
   String _formatRupiah(num value) {
     final digits = value.round().toString();
     final buffer = StringBuffer();
@@ -52,12 +58,24 @@ class _AdminEventDashboardPageState
       ApiService.getOrganizerOrders(),
       ApiService.getOrganizerPayments(),
       ApiService.getOrganizerEventReports(),
+      ApiService.getMe().catchError((_) => <String, dynamic>{}),
     ]);
 
-    final events = results[0] as List<Map<String, dynamic>>;
-    final orders = results[1] as List<Map<String, dynamic>>;
-    final payments = results[2] as List<Map<String, dynamic>>;
+    final events = results[0] as List;
+    final orders = results[1] as List;
+    final payments = results[2] as List;
     final report = results[3] as Map<String, dynamic>;
+    final me = results[4] as Map<String, dynamic>;
+
+    final isPartnerFlag = _parseBool(me['is_partner']);
+    final rawPartnerUntil = me['partner_until']?.toString().trim();
+    final partnerUntil =
+        (rawPartnerUntil != null && rawPartnerUntil.isNotEmpty)
+            ? DateTime.tryParse(rawPartnerUntil)?.toUtc()
+            : null;
+    final isActivePartner = isPartnerFlag &&
+        (partnerUntil == null ||
+            partnerUntil.isAfter(DateTime.now().toUtc()));
 
     int pendingEvents = 0;
     int approvedEvents = 0;
@@ -123,6 +141,7 @@ class _AdminEventDashboardPageState
     }
 
     return {
+      'is_active_partner': isActivePartner,
       'total_events': events.length,
       'pending_events': pendingEvents,
       'approved_events': approvedEvents,
@@ -394,6 +413,9 @@ class _AdminEventDashboardPageState
   // ============================================================
 
   Widget _buildDashboard(Map<String, dynamic> data) {
+    final isActivePartner = data['is_active_partner'] == true;
+    final netRateLabel = isActivePartner ? '97,5%' : '95%';
+
     final totalEvents = _readNumber(data, 'total_events');
     final pendingEvents = _readNumber(data, 'pending_events');
     final approvedEvents = _readNumber(data, 'approved_events');
@@ -422,7 +444,7 @@ class _AdminEventDashboardPageState
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           _buildMetric(
-            title: 'Pendapatan Bersih Saya (95%)',
+            title: 'Pendapatan Bersih Saya',
             value: _formatRupiah(totalNetIncome),
             subtitle: 'Total omzet: ${_formatRupiah(totalSales)}',
             icon: Icons.account_balance_wallet_outlined,
